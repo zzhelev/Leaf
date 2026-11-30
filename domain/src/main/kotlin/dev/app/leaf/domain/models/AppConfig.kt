@@ -23,6 +23,9 @@ sealed interface AppConfig {
     /** Whether the toolbar's buttons show their names next to their icons, on by default (fork-only). */
     data class ToolbarLabels(val value: Boolean) : AppConfig
 
+    /** Fork-only: whether Leaf downloads a new release once it finds one (docs/fork/auto-update.md, D3). */
+    data class DownloadUpdatesInBackground(val value: Boolean) : AppConfig
+
     /** The font of everything but code, Inter by default (fork-only). See [dev.app.leaf.domain.models.ui.FontSettings]. */
     data class InterfaceFont(val value: dev.app.leaf.domain.models.ui.InterfaceFont) : AppConfig
 

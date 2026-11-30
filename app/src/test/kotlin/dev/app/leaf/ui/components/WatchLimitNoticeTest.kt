@@ -40,7 +40,7 @@ class WatchLimitNoticeTest {
 
     private fun render(usage: WatchUsage?) {
         scene = ImageComposeScene(width = 700, height = 40) {
-            AppTheme { BottomInfoBar(newUpdate = null, onOpenUrlInBrowser = {}, watchWarning = usage) }
+            AppTheme { BottomInfoBar(updateButton = null, onUpdateClick = {}, onOpenUrlInBrowser = {}, watchWarning = usage) }
         }.also { it.render() }
     }
 

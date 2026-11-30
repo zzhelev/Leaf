@@ -209,9 +209,18 @@ class MacUpdates(
 
     /**
      * Starts the script that installs [copy] over [bundle] once this Leaf (its process) has quit, and keeps what it
-     * does in `install.json`, for the next start. The caller then quits Leaf.
+     * does in `install.json`, for the next start. The caller then quits Leaf. With [reopen], the script starts the new
+     * Leaf and puts the old one back when it doesn't start; without it (When Leaf quits), the new Leaf finishes the
+     * install the next time it starts.
      */
-    fun startInstall(bundle: File, copy: File, from: String, to: String, pid: Long = ProcessHandle.current().pid()) {
+    fun startInstall(
+        bundle: File,
+        copy: File,
+        from: String,
+        to: String,
+        pid: Long = ProcessHandle.current().pid(),
+        reopen: Boolean = true,
+    ) {
         val folder = updatesFolder().apply { mkdirs() }
         val install = MacInstallRecord(
             from = from,
@@ -226,7 +235,7 @@ class MacUpdates(
         val script = File(folder, INSTALL_SCRIPT).apply { writeText(MAC_INSTALL_SCRIPT) }
         log.writeText("")
 
-        printLog(TAG, "Installing Leaf $to over $bundle once Leaf quits")
+        printLog(TAG, "Installing Leaf $to over $bundle once Leaf quits" + if (reopen) ", then starting it" else "")
 
         ProcessBuilder(
             "/bin/sh", script.path, pid.toString(), install.bundle, install.prepared, install.old, install.failed,
@@ -239,6 +248,7 @@ class MacUpdates(
                 val environment = it.environment()
                 environment["LEAF_UPDATE_LSREGISTER"] = lsregister
                 environment["LEAF_UPDATE_OPEN"] = open
+                environment["LEAF_UPDATE_REOPEN"] = if (reopen) "1" else "0"
                 environment["LEAF_UPDATE_WAIT_QUIT"] = waits.forQuit.toString()
                 environment["LEAF_UPDATE_WAIT_START"] = waits.forStart.toString()
                 environment["LEAF_UPDATE_WAIT_SLOW_START"] = waits.forSlowStart.toString()
@@ -360,6 +370,8 @@ private val MAC_INSTALL_SCRIPT = """
 
     say() { echo "${'$'}(date '+%H:%M:%S') ${'$'}*" >> "${'$'}log"; }
     running() { pgrep -f "${'$'}bundle/Contents/MacOS/" > /dev/null 2>&1; }
+    # Starts Leaf again, unless it quit for good (When Leaf quits)
+    start_leaf() { if [ "${'$'}{LEAF_UPDATE_REOPEN:-1}" = 1 ]; then "${'$'}open" "${'$'}bundle" >> "${'$'}log" 2>&1; fi; }
 
     # 1. Leaf quits
     waited=0
@@ -372,15 +384,16 @@ private val MAC_INSTALL_SCRIPT = """
     # 2. The swap: renames on one volume, which are all or nothing
     if ! mv "${'$'}bundle" "${'$'}old" >> "${'$'}log" 2>&1; then
         say "failed: Leaf couldn't move ${'$'}bundle aside."
-        "${'$'}open" "${'$'}bundle"; exit 1
+        start_leaf; exit 1
     fi
     if ! mv "${'$'}prepared" "${'$'}bundle" >> "${'$'}log" 2>&1; then
         mv "${'$'}old" "${'$'}bundle" >> "${'$'}log" 2>&1
         say "failed: Leaf couldn't move Leaf ${'$'}to into place."
-        "${'$'}open" "${'$'}bundle"; exit 1
+        start_leaf; exit 1
     fi
     "${'$'}lsregister" -f "${'$'}bundle" >> "${'$'}log" 2>&1
     say "Leaf ${'$'}to is in place"
+    if [ "${'$'}{LEAF_UPDATE_REOPEN:-1}" != 1 ]; then say "Leaf ${'$'}to deletes Leaf ${'$'}from when it first starts"; exit 0; fi
     "${'$'}open" "${'$'}bundle" >> "${'$'}log" 2>&1
 
     # 3. The new Leaf deletes the old copy once it runs. One that's still starting is waited for, not undone
@@ -395,7 +408,7 @@ private val MAC_INSTALL_SCRIPT = """
                 mv "${'$'}bundle" "${'$'}failed" >> "${'$'}log" 2>&1
                 mv "${'$'}old" "${'$'}bundle" >> "${'$'}log" 2>&1
                 "${'$'}lsregister" -f "${'$'}bundle" >> "${'$'}log" 2>&1
-                say "failed: Leaf ${'$'}to didn't start, so Leaf ${'$'}from is back."
+                say "failed: Leaf ${'$'}to didn't start."
                 "${'$'}open" "${'$'}bundle"; exit 1
             fi
         fi

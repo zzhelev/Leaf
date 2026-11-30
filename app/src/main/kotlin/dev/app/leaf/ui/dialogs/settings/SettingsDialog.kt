@@ -49,6 +49,7 @@ import dev.app.leaf.ui.components.PrimaryButton
 import dev.app.leaf.ui.components.ScrollableColumn
 import dev.app.leaf.ui.context_menu.ContextMenuElement
 import dev.app.leaf.ui.context_menu.DropDownMenuText
+import dev.app.leaf.AppConstants
 import dev.app.leaf.Screen
 import dev.app.leaf.ui.dialogs.ConfirmableAction
 import dev.app.leaf.ui.dialogs.base.MaterialDialog
@@ -134,6 +135,11 @@ val settings = listOf(
         Res.drawable.password,
         Res.string.settings_entry_auth
     ) { state, onAction -> Authentication(state, onAction) },
+
+    // Fork-only: updating Leaf from Leaf (docs/fork/auto-update.md, step 4)
+    SettingsEntry.Entry(Res.drawable.update, Res.string.settings_entry_updates) { state, onAction ->
+        Updates(state, onAction)
+    },
 
     SettingsEntry.Section(Res.string.settings_section_tools),
     SettingsEntry.Entry(Res.drawable.terminal, Res.string.settings_entry_terminal) { state, onAction ->
@@ -267,7 +273,12 @@ fun SettingsDialog(
                 ) {
                     CompositionLocalProvider(LocalStyleGalleryHost provides styleGalleryHost) {
                         selectedCategory.content(settingsViewState) { action ->
-                            settingsViewModel.onAction(action)
+                            // Fork-only: a dialog over Settings, which only the dialog can open
+                            if (action == SettingsAction.CheckForUpdates) {
+                                onNavigate(Screen.CheckForUpdates)
+                            } else {
+                                settingsViewModel.onAction(action)
+                            }
                         }
                     }
                 }
@@ -522,6 +533,24 @@ fun Terminal(settingsViewState: SettingsViewState, onAction: (SettingsAction) ->
         onValueChanged = { value ->
             onAction(SettingsAction.SetConfig(AppConfig.TerminalPath(value)))
         },
+    )
+}
+
+/** Fork-only: Settings › Updates (docs/fork/auto-update.md, step 4). */
+@Composable
+internal fun Updates(settingsViewState: SettingsViewState, onAction: (SettingsAction) -> Unit) {
+    SettingToggle(
+        title = stringResource(Res.string.settings_updates_in_background_title),
+        subtitle = stringResource(Res.string.settings_updates_in_background_subtitle),
+        value = settingsViewState.downloadUpdatesInBackground,
+        onValueChanged = { onAction(SettingsAction.SetConfig(AppConfig.DownloadUpdatesInBackground(it))) },
+    )
+
+    SettingButton(
+        title = stringResource(Res.string.settings_check_for_updates_title),
+        subtitle = stringResource(Res.string.settings_check_for_updates_subtitle, AppConstants.APP_VERSION),
+        buttonText = stringResource(Res.string.settings_check_for_updates_button),
+        onClick = { onAction(SettingsAction.CheckForUpdates) },
     )
 }
 

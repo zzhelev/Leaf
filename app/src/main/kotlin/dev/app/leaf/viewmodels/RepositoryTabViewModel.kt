@@ -46,8 +46,10 @@ import dev.app.leaf.ui.AppViewModel
 import dev.app.leaf.ui.IVerticalSplitPaneConfig
 import dev.app.leaf.ui.VerticalSplitPaneConfig
 import dev.app.leaf.ui.components.TabInformationProvider
-import dev.app.leaf.updates.Update
+import dev.app.leaf.updates.AppUpdater
+import dev.app.leaf.updates.UpdateButton
 import dev.app.leaf.updates.UpdatesRepository
+import dev.app.leaf.updates.updateButtonOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -92,6 +94,7 @@ class RepositoryTabViewModel @AssistedInject constructor(
     @Assisted val initialPath: String?,
     @Assisted initialLook: TabLook,
     updatesRepository: UpdatesRepository,
+    appUpdater: AppUpdater,
 ) : IVerticalSplitPaneConfig by verticalSplitPaneConfig,
     TabViewModel(),
     TabInformationProvider {
@@ -432,7 +435,9 @@ class RepositoryTabViewModel @AssistedInject constructor(
         }
     }
 
-    val update: StateFlow<Update?> = updatesRepository.update
+    /** Fork-only: the bottom bar's update button, which follows an update under way (docs/fork/auto-update.md). */
+    val updateButton: StateFlow<UpdateButton?> = combine(updatesRepository.update, appUpdater.progress, ::updateButtonOf)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /**
      * Stops the foreground task, which only the tasks that report progress (the git CLI's) can do. Fork-only: when git

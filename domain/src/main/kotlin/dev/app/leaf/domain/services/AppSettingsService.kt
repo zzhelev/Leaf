@@ -53,6 +53,10 @@ class AppSettingsService @Inject constructor(
     /** Fork-only: whether the toolbar's buttons show their names, on by default. See [AppConfig.ToolbarLabels]. */
     val toolbarLabels: Flow<Boolean> get() = appSettingsRepository.toolbarLabels.defaultIfNull { true }
 
+    /** Fork-only: whether Leaf downloads a new release once it finds one, off by default. It installs nothing alone. */
+    val downloadUpdatesInBackground: Flow<Boolean>
+        get() = appSettingsRepository.downloadUpdatesInBackground.defaultIfNull { false }
+
     /** Fork-only: the interface font, the code font and its ligatures, as one setting. See [FontSettings]. */
     val fonts: Flow<FontSettings>
         get() = combine(

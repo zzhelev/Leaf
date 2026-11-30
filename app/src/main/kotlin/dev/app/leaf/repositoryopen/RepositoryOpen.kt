@@ -76,7 +76,9 @@ import dev.app.leaf.ui.status.StatusPane
 import dev.app.leaf.ui.status.abortOperationInProgress
 import dev.app.leaf.ui.status.operationInProgress
 import dev.app.leaf.domain.refresh.WatchUsage
-import dev.app.leaf.updates.Update
+import dev.app.leaf.updates.UpdateButton
+import dev.app.leaf.releasemanifest.releasePage
+import dev.app.leaf.ui.UpdatedStrip
 import dev.app.leaf.viewmodels.ConflictResolverViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -471,6 +473,19 @@ fun RepositoryOpenPage(
                     }
                 }
 
+                // Fork-only: what the last run's install updated Leaf to, until it's closed (docs/fork/auto-update.md)
+                val updatedTo by repositoryOpenViewModel.updatedTo.collectAsState()
+
+                updatedTo?.let { outcome ->
+                    if (!resolverFocused) {
+                        UpdatedStrip(
+                            version = outcome.to,
+                            onWhatsNew = { repositoryOpenViewModel.openUrlInBrowser(releasePage(outcome.to)) },
+                            onDismiss = { repositoryOpenViewModel.dismissUpdatedStrip() },
+                        )
+                    }
+                }
+
                 RepoContent(
                     repositoryOpenViewModel = repositoryOpenViewModel,
                     selectedItem = selectedItem,
@@ -493,12 +508,13 @@ fun RepositoryOpenPage(
 
 
             val userInfo by repositoryOpenViewModel.authorInfoSimple.collectAsState()
-            val newUpdate = repositoryOpenViewModel.update.collectAsState().value
+            val updateButton = repositoryOpenViewModel.updateButton.collectAsState().value
             val watchWarning = repositoryOpenViewModel.watchWarning.collectAsState().value
 
             RepositoryOpenBottomInfoBar(
                 userInfo,
-                newUpdate,
+                updateButton,
+                onUpdateClick = { onNavigate(Screen.CheckForUpdates) },
                 watchWarning,
                 isBranchesPaneFolded = isBranchesPaneFolded,
                 onToggleBranchesPane = { repositoryOpenViewModel.toggleBranchesPane() },
@@ -579,7 +595,8 @@ private fun ConflictResolverViewModel?.isFocused(): Boolean = this?.state?.colle
 @Composable
 private fun RepositoryOpenBottomInfoBar(
     userInfo: UiDataState<Identity>,
-    newUpdate: Update?,
+    updateButton: UpdateButton?,
+    onUpdateClick: () -> Unit,
     watchWarning: WatchUsage?,
     isBranchesPaneFolded: Boolean,
     onToggleBranchesPane: () -> Unit,
@@ -589,7 +606,8 @@ private fun RepositoryOpenBottomInfoBar(
     onShowAuthorInfoDialog: () -> Unit,
 ) {
     BottomInfoBar(
-        newUpdate,
+        updateButton,
+        onUpdateClick,
         onOpenUrlInBrowser,
         watchWarning = watchWarning,
         leadingContent = {

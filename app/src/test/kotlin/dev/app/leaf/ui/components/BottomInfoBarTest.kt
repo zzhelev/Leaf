@@ -20,7 +20,7 @@ import dev.app.leaf.domain.styles.BuiltInStyles
 import dev.app.leaf.theme.AppTheme
 import dev.app.leaf.theme.RoleColors
 import dev.app.leaf.theme.styleColors
-import dev.app.leaf.updates.Update
+import dev.app.leaf.updates.UpdateButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
@@ -35,7 +35,7 @@ import kotlin.math.abs
  * Tonal's light theme).
  */
 class BottomInfoBarTest {
-    private val update = Update(appVersion = "1.4.0", appCode = 9, downloadUrl = "https://example.com/leaf")
+    private val update = UpdateButton.Available("1.4.0")
     private val buttonText = "Update 1.4.0 available"
 
     private fun contrast(a: Color, b: Color): Double {
@@ -65,7 +65,7 @@ class BottomInfoBarTest {
                         AppTheme(selectedTheme = theme, style = style) {
                             surface = MaterialTheme.colors.surface
                             action = MaterialTheme.styleColors.action
-                            BottomInfoBar(newUpdate = update, onOpenUrlInBrowser = {})
+                            BottomInfoBar(updateButton = update, onUpdateClick = {}, onOpenUrlInBrowser = {})
                         }
                     }
 

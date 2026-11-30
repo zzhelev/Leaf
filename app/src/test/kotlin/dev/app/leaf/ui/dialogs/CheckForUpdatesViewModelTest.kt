@@ -7,8 +7,17 @@ import com.sun.net.httpserver.HttpServer
 import dev.app.leaf.domain.ShellManager
 import dev.app.leaf.domain.usecases.OpenPathInSystemUseCase
 import dev.app.leaf.system.OpenUrlInBrowserUseCase
+import dev.app.leaf.updates.AppUpdater
+import dev.app.leaf.updates.ByHandInstaller
+import dev.app.leaf.updates.ByHandReason
+import dev.app.leaf.updates.InstallOutcome
+import dev.app.leaf.updates.ReleaseVerification
 import dev.app.leaf.updates.Update
 import dev.app.leaf.updates.UpdateCheck
+import dev.app.leaf.updates.UpdateDownload
+import dev.app.leaf.updates.UpdateInstaller
+import dev.app.leaf.updates.UpdateProgress
+import dev.app.leaf.updates.UpdateReleases
 import dev.app.leaf.updates.UpdatesRepository
 import io.ktor.client.*
 import io.ktor.client.engine.cio.*
@@ -18,6 +27,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
@@ -36,6 +47,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val CURRENT_VERSION_CODE = 28
+private const val BY_HAND_REASON = "This copy of Leaf wasn't installed from a release, so it can't update itself."
 
 private val NEWER_RELEASE = Update(
     appVersion = "1.29",
@@ -88,11 +100,15 @@ class CheckForUpdatesViewModelTest {
     }
 
     @Test
-    fun `the dialog checks when it opens, and says what it found`(): Unit = runBlocking {
+    fun `the dialog checks when it opens, says what it found, and hands it to the updater`(): Unit = runBlocking {
         answering.countDown()
         viewModel = openDialog()
 
         assertEquals(UpdateCheck.Available(NEWER_RELEASE), awaitResult())
+        assertEquals(
+            UpdateDialogState.Updating(UpdateProgress.ByHand(NEWER_RELEASE, BY_HAND_REASON)),
+            withTimeout(5.seconds) { viewModel.state.first { it is UpdateDialogState.Updating && it.progress !is UpdateProgress.Checking } },
+        )
     }
 
     @Test
@@ -128,17 +144,72 @@ class CheckForUpdatesViewModelTest {
         assertEquals(2, requests.get())
     }
 
-    private fun openDialog() = CheckForUpdatesViewModel(
-        updatesRepository = UpdatesRepository(
-            httpClient = httpClient,
-            versionCheckUrl = "http://127.0.0.1:${server.address.port}/latest.json",
-            currentVersionCode = CURRENT_VERSION_CODE,
-            checkInterval = 1.hours,
-            scope = scope,
-        ),
+    @Test
+    fun `a release that is known already opens the dialog on it, without checking again`(): Unit = runBlocking {
+        answering.countDown()
+        val repository = repository()
+        // As the bottom bar does, which starts the repository's own check
+        scope.launch { repository.update.collect {} }
+        withTimeout(5.seconds) { repository.update.first { it != null } }
+
+        viewModel = openDialog(repository)
+
+        val state = withTimeout(5.seconds) { viewModel.state.first { it is UpdateDialogState.Updating && it.progress !is UpdateProgress.Checking } }
+        assertEquals(UpdateDialogState.Updating(UpdateProgress.ByHand(NEWER_RELEASE, BY_HAND_REASON)), state)
+        delay(300.milliseconds)
+        assertEquals(1, requests.get())
+    }
+
+    @Test
+    fun `a failed install opens the dialog on it without checking, and is said once`(): Unit = runBlocking {
+        answering.countDown()
+        val outcome = InstallOutcome("1.28", "1.29", isUpdated = false, reason = "Leaf 1.29 didn't start.")
+        val updater = updater(outcome)
+
+        viewModel = openDialog(updater = updater)
+
+        assertEquals(UpdateDialogState.InstallFailed(outcome), viewModel.state.value)
+        viewModel.closed()
+        assertNull(updater.outcome.value)
+        delay(300.milliseconds)
+        assertEquals(0, requests.get())
+    }
+
+    private fun repository() = UpdatesRepository(
+        httpClient = httpClient,
+        versionCheckUrl = "http://127.0.0.1:${server.address.port}/latest.json",
+        currentVersionCode = CURRENT_VERSION_CODE,
+        checkInterval = 1.hours,
+        scope = scope,
+    )
+
+    private fun updater(outcome: InstallOutcome? = null) = AppUpdater(
+        releases = ByHandReleases,
+        installer = object : UpdateInstaller by ByHandInstaller("this system") {
+            override fun takeOutcome(): InstallOutcome? = outcome
+        },
+        latest = flowOf(null),
+        downloadsInBackground = flowOf(false),
+        currentVersion = "1.28",
+        scope = scope,
+    ).also { it.start() }
+
+    private fun openDialog(repository: UpdatesRepository = repository(), updater: AppUpdater = updater()) = CheckForUpdatesViewModel(
+        updatesRepository = repository,
+        appUpdater = updater,
         // Never called here: it would open a browser
         openUrlInBrowserUseCase = OpenUrlInBrowserUseCase(OpenPathInSystemUseCase(ShellManager())),
     )
+
+    /** A release that this Leaf installs by hand, so that the updater downloads nothing. */
+    private object ByHandReleases : UpdateReleases {
+        override suspend fun verify(update: Update) = ReleaseVerification.ByHand(ByHandReason.NOT_FOR_THIS_LEAF)
+
+        override suspend fun download(
+            verified: ReleaseVerification.Verified,
+            onProgress: (downloaded: Long, total: Long) -> Unit,
+        ): UpdateDownload = error("Nothing is downloaded here")
+    }
 
     private suspend fun awaitResult(): UpdateCheck = withTimeout(5.seconds) {
         viewModel.result.first { it != null }!!

@@ -51,8 +51,7 @@ import dev.app.leaf.common.OS
 import dev.app.leaf.common.currentOs
 import dev.app.leaf.common.printLog
 import dev.app.leaf.common.systemSeparator
-import dev.app.leaf.updates.MacUpdates
-import dev.app.leaf.updates.macBundleOf
+import dev.app.leaf.updates.AppUpdater
 import dev.app.leaf.data.git.signers.GpgProgramSigner
 import dev.app.leaf.data.git.signers.SshProgramSigner
 import dev.app.leaf.data.shell.LoginShellEnvironment
@@ -240,7 +239,7 @@ class App @Inject constructor(
     private val loginShellEnvironment: LoginShellEnvironment,
     private val textSizes: TextSizeController,
     private val windowPlacements: WindowPlacements,
-    private val macUpdates: MacUpdates,
+    private val appUpdater: AppUpdater,
 ) {
     @OptIn(ExperimentalFoundationApi::class)
     suspend fun start(args: Array<String>) {
@@ -248,13 +247,8 @@ class App @Inject constructor(
         logUncaughtErrors()
         // Fork-only: what this run is on, for bug reports that attach leaf.log
         printLog(TAG, runtimeDescription())
-        // Fork-only: completes an update that the last run installed (docs/fork/auto-update.md, step 3)
-        if (currentOs.isMac()) {
-            macUpdates.finishAtStart(
-                AppConstants.APP_VERSION,
-                macBundleOf(System.getProperty("jpackage.app-path"), System.getProperty("java.home")),
-            )
-        }
+        // Fork-only: completes an update that the last run installed, and follows new releases (docs/fork/auto-update.md)
+        appUpdater.start()
         // In the background, so that the shell has usually finished before the first hook needs its PATH
         loginShellEnvironment.prewarm()
         // Fork-only: turning "Cache credentials in memory" off forgets what was kept
@@ -331,8 +325,34 @@ class App @Inject constructor(
             // Fork-only: every way of quitting asks first while a conflict resolver has changes that aren't saved
             val quitNow: () -> Unit = {
                 SwingUtilities.invokeLater {
+                    // Fork-only: a prepared update installs once Leaf has quit, when the user asked for it
+                    appUpdater.installAtExit()
                     tempFilesManager.clearAll()
                     this@application.exitApplication()
+                }
+            }
+
+            // Fork-only: Restart now in the update dialog quits as any quit does, which may ask about unsaved work first
+            LaunchedEffect(Unit) {
+                appUpdater.restartRequests.collect {
+                    appViewModel.quit(onQuit = quitNow, onCancelled = appUpdater::restartCancelled)
+                }
+            }
+
+            // Fork-only: an install that failed says why in the update dialog of the tab that shows, once
+            val installOutcome = appUpdater.outcome.collectAsState().value
+
+            var isFailedInstallShown by remember { mutableStateOf(false) }
+
+            LaunchedEffect(installOutcome, currentTab) {
+                val backStack = currentTab?.data?.backStack
+
+                if (!isFailedInstallShown && installOutcome?.isUpdated == false && backStack != null) {
+                    isFailedInstallShown = true
+
+                    if (Screen.CheckForUpdates !in backStack) {
+                        backStack.add(Screen.CheckForUpdates)
+                    }
                 }
             }
 

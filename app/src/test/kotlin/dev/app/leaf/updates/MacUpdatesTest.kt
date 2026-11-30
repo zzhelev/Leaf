@@ -35,6 +35,9 @@ class MacUpdatesTest {
     @AfterEach
     fun tearDown() {
         leafProcesses.forEach { it.destroyForcibly() }
+        // An install script, and what it started, outlive a test that ended early. Run after the test's folder is
+        // gone, the script calls stand-ins that are being deleted, which macOS's Gatekeeper then rejects
+        ProcessBuilder("pkill", "-f", dir.path).start().waitFor()
         apps.setWritable(true)
     }
 
@@ -150,6 +153,50 @@ class MacUpdatesTest {
 
     @Test
     @EnabledOnOs(OS.MAC)
+    fun `when Leaf quits for good, the new app takes its place unopened, and finishes at its first start`() {
+        val (bundle, copy) = installedAndPrepared()
+        val leaf = leafProcess()
+        val macUpdates = macUpdates()
+
+        macUpdates.startInstall(bundle, copy, "1.10.0", "1.11.0", leaf.pid(), reopen = false)
+        leaf.destroy()
+        awaitLog("Leaf 1.11.0 deletes Leaf 1.10.0 when it first starts")
+
+        assertEquals("1.11.0", markerOf(bundle))
+        assertEquals(listOf("-f ${bundle.path}"), registered.readLines())
+        assertFalse(opened.exists(), "nothing is opened")
+        assertTrue(File(apps, ".Leaf-1.10.0-old.app").isDirectory, "the old Leaf waits for the new one's start")
+        // Time for the script to have put the old one back, which it mustn't
+        Thread.sleep(1500)
+        assertEquals("1.11.0", markerOf(bundle))
+
+        // The user opens Leaf later
+        macUpdates.finishAtStart("1.11.0", bundle)
+
+        assertEquals(listOf("Leaf.app"), apps.list()!!.toList())
+        assertEquals(InstallOutcome("1.10.0", "1.11.0", isUpdated = true), macUpdates.takeOutcome())
+    }
+
+    @Test
+    @EnabledOnOs(OS.MAC)
+    fun `when Leaf quits for good, a swap that fails puts the old app back and opens nothing`() {
+        val (bundle, copy) = installedAndPrepared()
+        val leaf = leafProcess()
+        val macUpdates = macUpdates()
+        copy.renameTo(File(dir, "gone.app"))
+
+        macUpdates.startInstall(bundle, copy, "1.10.0", "1.11.0", leaf.pid(), reopen = false)
+        leaf.destroy()
+        awaitLog("failed: ")
+        // The script says why before it would open anything
+        Thread.sleep(1000)
+
+        assertEquals("1.10.0", markerOf(bundle))
+        assertFalse(opened.exists(), "nothing is opened")
+    }
+
+    @Test
+    @EnabledOnOs(OS.MAC)
     fun `a new Leaf that doesn't start is put aside, and the old one comes back and says why`() {
         val (bundle, copy) = installedAndPrepared()
         val leaf = leafProcess()
@@ -170,7 +217,7 @@ class MacUpdatesTest {
 
         assertEquals(listOf("Leaf.app"), apps.list()!!.toList())
         assertEquals(
-            InstallOutcome("1.10.0", "1.11.0", isUpdated = false, reason = "Leaf 1.11.0 didn't start, so Leaf 1.10.0 is back."),
+            InstallOutcome("1.10.0", "1.11.0", isUpdated = false, reason = "Leaf 1.11.0 didn't start."),
             macUpdates.takeOutcome(),
         )
     }

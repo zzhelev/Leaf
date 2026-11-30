@@ -27,6 +27,7 @@ interface AppSettingsRepository {
     val textSize: Flow<Int?>
     val linuxTitleBar: Flow<Boolean?>
     val toolbarLabels: Flow<Boolean?>
+    val downloadUpdatesInBackground: Flow<Boolean?>
     val interfaceFont: Flow<InterfaceFont?>
     val codeFont: Flow<String?>
     val codeLigatures: Flow<Boolean?>

@@ -2,24 +2,34 @@ package dev.app.leaf.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import dev.app.leaf.AppConstants
 import dev.app.leaf.app.generated.resources.Res
 import dev.app.leaf.app.generated.resources.bottom_info_bar_app_version
 import dev.app.leaf.app.generated.resources.bottom_info_bar_update_available
+import dev.app.leaf.app.generated.resources.bottom_info_bar_update_downloading
+import dev.app.leaf.app.generated.resources.bottom_info_bar_update_preparing
+import dev.app.leaf.app.generated.resources.bottom_info_bar_update_ready
 import dev.app.leaf.extensions.handMouseClickable
 import dev.app.leaf.domain.refresh.WatchUsage
-import dev.app.leaf.updates.Update
+import dev.app.leaf.theme.roleBorder
+import dev.app.leaf.theme.styleColors
+import dev.app.leaf.updates.UpdateButton
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun BottomInfoBar(
-    newUpdate: Update?,
+    // Fork-only: where an update is, which opens the update dialog (docs/fork/auto-update.md, step 4)
+    updateButton: UpdateButton?,
+    onUpdateClick: () -> Unit,
     onOpenUrlInBrowser: (String) -> Unit,
     watchWarning: WatchUsage? = null,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -41,13 +51,8 @@ fun BottomInfoBar(
             WatchLimitNotice(watchWarning, modifier = Modifier.padding(end = 16.dp))
         }
 
-        if (newUpdate != null) {
-            // Fork-only: the action role's fill and text. A fill of primary under that text was blue on blue
-            SecondaryButton(
-                text = stringResource(Res.string.bottom_info_bar_update_available, newUpdate.appVersion),
-                onClick = { onOpenUrlInBrowser(newUpdate.downloadUrl) },
-                modifier = Modifier.padding(end = 16.dp)
-            )
+        if (updateButton != null) {
+            UpdateBarButton(updateButton, onClick = onUpdateClick, modifier = Modifier.padding(end = 16.dp))
         }
 
         Text(
@@ -60,5 +65,50 @@ fun BottomInfoBar(
         )
 
         trailingContent?.invoke()
+    }
+}
+
+/**
+ * The update button (fork-only): in the action role's fill and text, as a fill of primary under that text was blue on
+ * blue, and in the main action's once the update is ready. A download shows its progress in it.
+ */
+@Composable
+internal fun UpdateBarButton(button: UpdateButton, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = if (button is UpdateButton.Ready) MaterialTheme.styleColors.mainAction else MaterialTheme.styleColors.action
+    val shape = RoundedCornerShape(4.dp)
+    val text = when (button) {
+        is UpdateButton.Available -> stringResource(Res.string.bottom_info_bar_update_available, button.version)
+        is UpdateButton.Downloading -> stringResource(Res.string.bottom_info_bar_update_downloading, button.version)
+        is UpdateButton.Preparing -> stringResource(Res.string.bottom_info_bar_update_preparing, button.version)
+        is UpdateButton.Ready -> stringResource(Res.string.bottom_info_bar_update_ready, button.version)
+    }
+
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(colors.background)
+            .roleBorder(colors.border, shape)
+            .handMouseClickable { onClick() }
+            .padding(vertical = 4.dp, horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text = text, style = MaterialTheme.typography.body2, color = colors.content, maxLines = 1)
+
+        if (button is UpdateButton.Downloading) {
+            LinearProgressIndicator(
+                progress = button.percent / 100f,
+                color = colors.content,
+                backgroundColor = colors.content.copy(alpha = 0.22f),
+                modifier = Modifier.width(48.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+            )
+
+            Text(
+                text = "${button.percent}%",
+                style = MaterialTheme.typography.body2,
+                color = colors.content,
+                maxLines = 1,
+            )
+        }
     }
 }

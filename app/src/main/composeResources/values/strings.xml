@@ -82,9 +82,41 @@
     <string name="check_for_updates_dialog_available">Leaf %1$s is available. You have %2$s.</string>
     <string name="check_for_updates_dialog_up_to_date">Leaf %1$s is up to date.</string>
     <string name="check_for_updates_dialog_failed">Couldn't check for updates.</string>
-    <string name="check_for_updates_dialog_download">Download</string>
     <string name="check_for_updates_dialog_try_again">Try again</string>
     <string name="check_for_updates_dialog_close">Close</string>
+    <!-- Fork-only: updating Leaf from Leaf (docs/fork/auto-update.md, step 4) -->
+    <string name="update_dialog_title">Update Leaf</string>
+    <string name="update_dialog_whats_new">What's new</string>
+    <string name="update_dialog_size">%1$s download</string>
+    <string name="update_dialog_later">Later</string>
+    <string name="update_dialog_update">Update</string>
+    <string name="update_dialog_open_release_page">Open the release page</string>
+    <string name="update_dialog_downloading">Downloading Leaf %1$s…</string>
+    <string name="update_dialog_downloaded">%1$s of %2$s</string>
+    <string name="update_dialog_cancel_download">Cancel download</string>
+    <string name="update_dialog_run_in_background">Run in background</string>
+    <string name="update_dialog_preparing">Checking Leaf %1$s…</string>
+    <string name="update_dialog_ready">Leaf %1$s is ready.</string>
+    <string name="update_dialog_ready_note">Leaf closes and opens again on %1$s, with the same tabs.</string>
+    <string name="update_dialog_installs_at_quit">Leaf %1$s installs when Leaf quits.</string>
+    <string name="update_dialog_when_leaf_quits">When Leaf quits</string>
+    <string name="update_dialog_restart_now">Restart now</string>
+    <string name="update_dialog_refused">Leaf didn't install %1$s.</string>
+    <string name="update_dialog_check_failed">Leaf couldn't check %1$s.</string>
+    <string name="update_dialog_download_failed">Leaf couldn't download %1$s.</string>
+    <string name="update_dialog_install_failed">Leaf %1$s wasn't installed, so Leaf %2$s is back.</string>
+    <string name="bottom_info_bar_update_downloading">Downloading %1$s</string>
+    <string name="bottom_info_bar_update_preparing">Preparing %1$s…</string>
+    <string name="bottom_info_bar_update_ready">Restart to update to %1$s</string>
+    <string name="updated_strip_text">Leaf was updated to %1$s.</string>
+    <string name="updated_strip_whats_new">What's new</string>
+    <string name="updated_strip_dismiss">Close</string>
+    <string name="settings_entry_updates">Updates</string>
+    <string name="settings_updates_in_background_title">Download updates in the background</string>
+    <string name="settings_updates_in_background_subtitle">Leaf downloads a new release once it finds one, and installs it only when you say so</string>
+    <string name="settings_check_for_updates_title">Check for updates</string>
+    <string name="settings_check_for_updates_subtitle">You have Leaf %1$s</string>
+    <string name="settings_check_for_updates_button">Check now</string>
 
     <!-- Side pane view -->
     <string name="side_pane_search_hint">Search for branches, tags &amp; more</string>

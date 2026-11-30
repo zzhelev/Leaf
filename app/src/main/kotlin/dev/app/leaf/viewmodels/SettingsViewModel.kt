@@ -78,14 +78,20 @@ class SettingsViewModel @Inject constructor(
             emit(gitExecutableLocator.locate(path))
         }
 
-    val settingsViewState = settingsState()
-        .stateIn(emptySettingsState())
+    // Fork-only: added to the state after its combine, which takes 30 flows at most
+    val settingsViewState = kotlinx.coroutines.flow.combine(
+        settingsState(),
+        appSettingsService.downloadUpdatesInBackground,
+    ) { state, inBackground ->
+        state.copy(downloadUpdatesInBackground = inBackground)
+    }.stateIn(emptySettingsState())
 
     fun onAction(action: SettingsAction) {
         when (action) {
             is SettingsAction.SetConfig -> setAppConfiguration(action.configuration)
             SettingsAction.OpenLogsFolder -> openLogsFolderInFileExplorer()
             is SettingsAction.Styles -> onStyleAction(action.action)
+            SettingsAction.CheckForUpdates -> Unit
         }
     }
 
@@ -357,6 +363,8 @@ data class SettingsViewState(
     val gitExecutable: Either<GitExecutable, GitCliError>?,
     /** Settings › Editor (fork-only). */
     val editor: EditorSettingsState = EditorSettingsState(),
+    /** Settings › Updates (fork-only): whether Leaf downloads a release once it finds one. */
+    val downloadUpdatesInBackground: Boolean = false,
 )
 
 sealed interface SettingsAction {
@@ -365,6 +373,9 @@ sealed interface SettingsAction {
 
     /** Fork-only: the style gallery's. */
     data class Styles(val action: StyleGalleryAction) : SettingsAction
+
+    /** Fork-only: opens the update dialog over Settings, which the dialog does. */
+    data object CheckForUpdates : SettingsAction
 }
 
 /** Settings → Appearance's theme, styles and code colours, in one flow (fork-only). */

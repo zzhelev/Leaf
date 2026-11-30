@@ -47,7 +47,7 @@ import dev.app.leaf.ui.components.AdjustableOutlinedTextField
 import dev.app.leaf.ui.components.BottomInfoBar
 import dev.app.leaf.ui.components.tooltip.DelayedTooltip
 import dev.app.leaf.ui.components.tooltip.InstantTooltip
-import dev.app.leaf.updates.Update
+import dev.app.leaf.updates.UpdateButton
 import dev.app.leaf.viewmodels.RepositoryTabViewModel
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -63,11 +63,11 @@ fun WelcomePage(
     onShowAppInfo: () -> Unit,
 ) {
     val recentlyOpenedRepositories by repositoryTabViewModel.appStateManager.latestOpenedRepositoriesPaths.collectAsState()
-    val newUpdate by repositoryTabViewModel.update.collectAsState()
+    val updateButton by repositoryTabViewModel.updateButton.collectAsState()
 
     WelcomeView(
         recentlyOpenedRepositories,
-        newUpdate,
+        updateButton,
         onShowCloneDialog = onShowCloneDialog,
         onShowSettings = onShowSettings,
         onCheckForUpdates = onCheckForUpdates,
@@ -102,7 +102,7 @@ fun WelcomeViewPreview() {
         }
         WelcomeView(
             recentlyOpenedRepositories = recentRepositories,
-            newUpdate = null,
+            updateButton = null,
             onShowCloneDialog = {},
             onShowSettings = {},
             onCheckForUpdates = {},
@@ -119,7 +119,7 @@ fun WelcomeViewPreview() {
 @Composable
 fun WelcomeView(
     recentlyOpenedRepositories: List<String>,
-    newUpdate: Update?,
+    updateButton: UpdateButton?,
     onShowCloneDialog: () -> Unit,
     onShowSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -202,7 +202,8 @@ fun WelcomeView(
         )
 
         BottomInfoBar(
-            newUpdate = newUpdate,
+            updateButton = updateButton,
+            onUpdateClick = onCheckForUpdates,
             onOpenUrlInBrowser = onOpenUrlInBrowser,
         )
     }

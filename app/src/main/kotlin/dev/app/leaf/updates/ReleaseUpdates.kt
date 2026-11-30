@@ -114,6 +114,16 @@ sealed interface UpdateDownload {
     data class Failed(val reason: String) : UpdateDownload
 }
 
+/** Checks a release and downloads its file for this Leaf: [ReleaseUpdates], or a stand-in in tests. */
+interface UpdateReleases {
+    suspend fun verify(update: Update): ReleaseVerification
+
+    suspend fun download(
+        verified: ReleaseVerification.Verified,
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
+    ): UpdateDownload
+}
+
 /** A small file of a release, as fetched. */
 private sealed interface Fetched {
     class Bytes(val bytes: ByteArray) : Fetched
@@ -140,7 +150,7 @@ class ReleaseUpdates(
     private val fileUrl: (version: String, fileName: String) -> String = ::releaseFileUrl,
     private val proxyFor: suspend (url: String) -> ProxyChoice = { ProxyChoice.Direct },
     private val proxiedClients: ProxiedHttpClients = ProxiedHttpClients(),
-) {
+) : UpdateReleases {
     @Inject
     constructor(
         httpClient: HttpClient,
@@ -161,7 +171,7 @@ class ReleaseUpdates(
      * version, at least [required] of the [trusted] keys must have signed it, it must be the same version and version
      * code as `latest.json`'s, newer than this Leaf, and list a file for this Leaf.
      */
-    suspend fun verify(update: Update): ReleaseVerification {
+    override suspend fun verify(update: Update): ReleaseVerification {
         val kind = kind ?: return ReleaseVerification.ByHand(ByHandReason.NOT_FOR_THIS_LEAF)
         val version = update.appVersion
 
@@ -260,9 +270,9 @@ class ReleaseUpdates(
      * A file that is there already, complete, isn't downloaded again. [onProgress] gets the bytes written so far and
      * the file's size. Cancelling deletes what was written.
      */
-    suspend fun download(
+    override suspend fun download(
         verified: ReleaseVerification.Verified,
-        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
+        onProgress: (downloaded: Long, total: Long) -> Unit,
     ): UpdateDownload {
         val file = verified.file
         val folder = updatesFolder()

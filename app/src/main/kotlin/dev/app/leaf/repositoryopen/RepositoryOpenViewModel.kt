@@ -128,7 +128,10 @@ import dev.app.leaf.ui.status.isAmendedFileDiffStale
 import dev.app.leaf.ui.status.operationInProgress
 import dev.app.leaf.ui.UiDataState
 import dev.app.leaf.ui.toUiDataState
-import dev.app.leaf.updates.Update
+import dev.app.leaf.updates.AppUpdater
+import dev.app.leaf.updates.InstallOutcome
+import dev.app.leaf.updates.UpdateButton
+import dev.app.leaf.updates.updateButtonOf
 import dev.app.leaf.updates.UpdatesRepository
 import dev.app.leaf.viewmodels.ConflictResolverViewModel
 import dev.app.leaf.viewmodels.DiffHighlightsLoader
@@ -194,6 +197,7 @@ class RepositoryOpenViewModel @Inject constructor(
     private val blameFileUseCase: BlameFileUseCase,
     private val resolveCommitUseCase: ResolveCommitUseCase,
     updatesRepository: UpdatesRepository,
+    private val appUpdater: AppUpdater,
     watchRegistrations: WatchRegistrations,
     private val fetchRemotesUseCase: FetchRemotesUseCase,
     private val deleteRemoteInfoUseCase: DeleteRemoteInfoUseCase,
@@ -1896,7 +1900,16 @@ class RepositoryOpenViewModel @Inject constructor(
         return openFilePickerUseCase(PickerType.DIRECTORIES, latestDirectoryOpened)
     }
 
-    val update: StateFlow<Update?> = updatesRepository.update
+    /** Fork-only: the bottom bar's update button, which follows an update under way (docs/fork/auto-update.md). */
+    val updateButton: StateFlow<UpdateButton?> = combine(updatesRepository.update, appUpdater.progress, ::updateButtonOf)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Fork-only: the version that the last run's install updated Leaf to, for the strip, until it's closed. */
+    val updatedTo: StateFlow<InstallOutcome?> = appUpdater.outcome
+        .map { outcome -> outcome?.takeIf { it.isUpdated } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun dismissUpdatedStrip() = appUpdater.dismissOutcome()
 
     /** How many folders every tab's watcher holds, while that is near what macOS delivers events for (fork-only). */
     val watchWarning: StateFlow<WatchUsage?> = watchRegistrations.warning
