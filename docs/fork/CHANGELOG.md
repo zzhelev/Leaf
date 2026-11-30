@@ -2,6 +2,19 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## Updating Leaf from the update dialog, step 4 of Leaf updating itself (2026-11-27)
+
+- **Request:** the user's, the next step of `docs/fork/auto-update.md`; option A of the mockups, chosen by the user,
+  who also renamed "Hide" to "Run in background".
+- **Now:** "Update 1.11.0 available" in the bottom bar opens the update dialog, as Check for updates does: what's new
+  and the size, then the download with its progress, then "Restart now" or "When Leaf quits". The bottom bar shows where
+  the update is ("Downloading 1.11.0 · 35%", "Restart to update to 1.11.0"), so the dialog can be closed. After the
+  restart a strip says "Leaf was updated to 1.11.0"; a failed install opens the dialog, with why. Settings › Updates has
+  "Download updates in the background", off, and Check now. Nothing installs without the user's click. On macOS Leaf
+  installs the update itself (step 3); on Windows and Linux the dialog offers the release page, as before.
+- **Not yet:** the end to end run with a test build, Windows and Linux installers.
+- Details: `docs/fork/auto-update.md`, section 14.
+
 ## Installing an update on macOS, step 3 of Leaf updating itself (2026-11-27)
 
 - **Request:** the user's, the next step of `docs/fork/auto-update.md`.

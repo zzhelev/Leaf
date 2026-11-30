@@ -5,7 +5,7 @@
 | Question | Can Leaf update itself in a click, without making GitHub the only thing that decides what gets installed? What does the user see on each system? |
 | Verified against | `main` at `ec73cdbb`; Leaf 1.10.0 installed in `/Applications`; the files of release `leaf-1.10.0` |
 | Date | 2026-11-22, and 2026-11-26 for where the key lives |
-| Status | Decided with the user on 2026-11-22: the recommended answer to each of D1 to D10, and D11. On 2026-11-26 the user moved the signing key to GitHub (D12), and kept signing on a computer as the other way (D13, section 9). Step 0 done (section 10), step 1 built, but for the keys and the environment, which the user sets up (section 11), step 2 built on 2026-11-27 (section 12): Leaf checks and downloads, and step 3's macOS part the same day (section 13); nothing calls them yet |
+| Status | Decided with the user on 2026-11-22: the recommended answer to each of D1 to D10, and D11. On 2026-11-26 the user moved the signing key to GitHub (D12), and kept signing on a computer as the other way (D13, section 9). Step 0 done (section 10), step 1 built, but for the keys and the environment, which the user sets up (section 11), step 2 built on 2026-11-27 (section 12): Leaf checks and downloads, step 3's macOS part the same day (section 13), and step 4, the UI, the same day too, option A of the mockups (section 14); Windows and Linux update by hand until their installers are built |
 
 Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/main/kotlin/dev/app/leaf/domain/`.
 
@@ -340,7 +340,7 @@ update themselves.
    it, check the version), and on a real Windows machine for the UAC prompt and SmartScreen. macOS built on 2026-11-27,
    but for the end to end run (section 13).
 4. **The UI:** mockups of the dialog, the bottom bar and the strip; the user picks; then build it, with the quit and the
-   setting.
+   setting. Built on 2026-11-27, option A (section 14).
 5. **Docs:** `CLAUDE.md` (Releases, and a section of its own), the README's Download/Install, `docs/fork/CHANGELOG.md`.
 
 Each step is done as `PLAN.md` defines it: built, tested, run on macOS, logged in the changelog.
@@ -509,7 +509,7 @@ Once, by the user, as the private keys go through nobody else:
 
 ## 12. Step 2 (2026-11-27)
 
-Built on `feature/auto-update`, in `A/updates/`, next to the update check. Nothing calls it yet: step 4's UI will.
+Built on `feature/auto-update`, in `A/updates/`, next to the update check. Step 4's updater calls it (section 14).
 `app` now depends on `release-manifest`.
 
 - **Which file** (`ReleaseFileKinds.kt`: `RunningLeaf`, from the JVM's properties and the jar that Leaf's classes come
@@ -553,8 +553,8 @@ Built on `feature/auto-update`, in `A/updates/`, next to the update check. Nothi
 
 ## 13. Step 3, macOS (2026-11-27)
 
-Built on `feature/auto-update`, in `A/updates/MacUpdates.kt`, as section 3 has it, with what step 0 proved. Nothing
-starts an install yet: step 4's Restart now and When Leaf quits will.
+Built on `feature/auto-update`, in `A/updates/MacUpdates.kt`, as section 3 has it, with what step 0 proved. Step 4's
+Restart now and When Leaf quits start an install (section 14).
 
 - **Where Leaf is** (`macBundleOf`, `macInstallPlace`): the bundle from jpackage's layout only, the launcher
   `<bundle>/Contents/MacOS/Leaf` (`jpackage.app-path`), else `java.home`, `<bundle>/Contents/runtime/Contents/Home`. A dev
@@ -572,7 +572,9 @@ starts an install yet: step 4's Restart now and When Leaf quits will.
   1. waits for Leaf to quit, 2 minutes at most; after that it says that Leaf didn't quit, and moves nothing;
   2. renames the bundle to `.Leaf-<from>-old.app` and the copy into its place; a rename that fails puts the old one
      back and opens it;
-  3. `lsregister -f`, then `open`;
+  3. `lsregister -f`, then `open`; at When Leaf quits (step 4, `reopen = false`, `LEAF_UPDATE_REOPEN=0`) it stops here,
+     opens nothing, and the new Leaf finishes the install when the user next opens it; a rename that fails then opens
+     nothing either;
   4. waits for the new Leaf to delete the old copy: 30 seconds, then for as long as anything runs from the new bundle
      (`pgrep`), 2 minutes more, so that a slow start isn't undone. When nothing runs from it, the new app goes to
      `.Leaf-<to>-failed.app`, the old one comes back, and it's opened.
@@ -581,7 +583,7 @@ starts an install yet: step 4's Restart now and When Leaf quits will.
 - **The next start** (`MacUpdates.finishAtStart`, early in `App.start`, on macOS): the new version, from the same
   bundle, deletes the old copy, which tells the script that it runs, and a failed copy; the old version, back, deletes
   the prepared and the failed copies and takes the reason from the log. Both keep what came of it in
-  `install-outcome.json`, which `takeOutcome` gives once, for step 4's strip or `ErrorDialog`. Another version, or
+  `install-outcome.json`, which `takeOutcome` gives once, for step 4's strip or dialog. Another version, or
   another copy of the same one, leaves the install as it is.
 - **Tests** (11): `MacUpdatesTest`. Preparing runs against DMGs that `hdiutil create` makes, holding an app signed ad
   hoc as jpackage signs Leaf: the copy and its checks, another bundle ID, another version, a resource changed after
@@ -594,6 +596,69 @@ starts an install yet: step 4's Restart now and When Leaf quits will.
   kills such a program and tells the user that "“Leaf” is damaged" and should go to the Trash, as it did three times on
   2026-11-27 while the slow start's stand-in ran a launcher inside its fake bundle, and a manual check ran a copy of
   `sleep` inside one. The stand-in now starts a shell whose command line only names the launcher's path, which is what
-  the script's `pgrep` looks for; a run of all the tests then had no Gatekeeper rejection.
+  the script's `pgrep` looks for; a run of all the tests then had no Gatekeeper rejection. A script that outlives its
+  test, as some of step 4's mutations made it, calls stand-ins that are being deleted, which Gatekeeper rejects too,
+  without a dialog, as they aren't in a bundle; each test now stops what it started, by its folder (`pkill -f`).
 - **Not yet:** the end to end run with a test build that trusts a test key and reads a local `latest.json` (D9), which
   wants step 4's way to start an update; then the Linux jar and `.deb`, and Windows.
+
+## 14. Step 4, the UI (2026-11-27)
+
+Option A of the Design artifact "Leaf updates from Leaf" (https://claude.ai/artifact/YRtwnGtuXnFEfEyDUaccDx), chosen by
+the user over B (a popover and the bottom bar's button) and C (a strip under the toolbar): one dialog walks through the
+update, and the bottom bar shows where it is. The user renamed the download's "Hide" to "Run in background" on the
+mockup. Built on `feature/auto-update`.
+
+- **The updater** (`A/updates/AppUpdater.kt`, an app singleton): `UpdateProgress` is where the update stands, one for
+  every tab: `Checking` the manifest, `Offered` (the size), `Downloading`, `Preparing` (the file's check and macOS's
+  copy), `Ready` (with `atQuit` for When Leaf quits), `ByHand`, `Refused` and `Failed` (with whether it was the download,
+  for Try again). `offer` checks a release unless it's under way for it or a newer one (a failed one is checked again);
+  `download`, `cancelDownload`, `tryAgain`, `installAtQuit` and `restartNow` move it on. Each step has a number, so that
+  a step that was cancelled or replaced changes nothing; a newer release starts over and deletes the older one's prepared
+  copy. A download shows its progress about every half percent, and its end.
+- **Installers** (`A/updates/UpdateInstaller.kt`): `MacInstaller` wraps step 3's `MacUpdates`, and says why Leaf can't
+  install (`macInstallPlace`), which turns a release that checks out into `ByHand`. Windows and Linux have
+  `ByHandInstaller` until step 3 builds theirs: "Leaf can't install an update itself on Windows yet.", and the dialog
+  offers the release page, as before. `ReleaseUpdates` is behind `UpdateReleases`, for the tests.
+- **Restart and quit:** Restart now asks the app to quit (`restartRequests`), as any quit, so the quit dialog asks first
+  about a conflict resolver's unsaved work; Cancel there clears the request (`restartCancelled`). The app's exit
+  (`App.kt`'s `quitNow`) calls `installAtExit`, which starts the install only when the user asked: a restart
+  (`reopen = true`) or When Leaf quits (`reopen = false`, step 3's script then opens nothing). `App.start` calls
+  `AppUpdater.start`, which finishes the last run's install and keeps its outcome.
+- **The dialog** (`CheckForUpdatesDialog`, `UpdateDialogContent` for tests, `CheckForUpdatesViewModel`): every way in
+  (the bottom bar, Check for updates in the Actions list, the Welcome page, the macOS Help menu, Settings › Updates)
+  opens it. It checks when it opens, unless a release is known or under way, and hands a release to the updater, which
+  checks its manifest at once, so that the size or the reason to install by hand shows before Update. Its states:
+  "Leaf 1.11.0 is available. You have 1.10.0." with What's new (the release page) and "182 MB download", Later or Update;
+  the download's bar and "64 of 182 MB", Cancel download or Run in background; "Checking Leaf 1.11.0…" while the file is
+  checked and copied, which nothing cancels; "Leaf 1.11.0 is ready.", When Leaf quits or Restart now; by hand, with why,
+  and Open the release page; refused or failed, with why in red. Closing it stops nothing.
+- **A failed install** opens the dialog once, in the tab that shows (`App.kt`), with "Leaf 1.11.0 wasn't installed, so
+  Leaf 1.10.0 is back." and the script's reason, Close or Try again, which checks again. The plan had `ErrorDialog`; the
+  update dialog has Try again. Step 3's script now says "Leaf 1.11.0 didn't start." for a new Leaf that doesn't, as the
+  dialog says the rest.
+- **The bottom bar** (`UpdateButton`, `updateButtonOf`, `UpdateBarButton`): "Update 1.11.0 available", "Downloading
+  1.11.0" with a bar and the percent, "Preparing 1.11.0…", and "Restart to update to 1.11.0" in the main action's
+  colours. A click opens the dialog, where it opened the release page.
+- **After an update:** a strip under the toolbar of every repository tab, "Leaf was updated to 1.11.0." with What's new
+  and ×, the success strip's colours (`UpdatedStrip`), until it's closed. The Welcome page has none.
+- **The setting** (D3): Settings › Updates, a page under Network: "Download updates in the background", off
+  (`AppConfig.DownloadUpdatesInBackground`, key `download_updates_in_background`), and Check now, which opens the dialog.
+  On, a release that is found is checked, downloaded and prepared, and the bottom bar says Restart to update; it still
+  installs only at a restart or a quit that the user asked for.
+- **Tests** (56): `AppUpdaterTest` (17: each step with stand-ins for the server and the installer, a cancelled download
+  that reports later, refusals and failures and Try again, installing only when asked and how, a newer release, the
+  setting, the last run's outcome, macOS's installer's reasons and discard), `UpdateDialogTest` (14, rendered: every
+  state's texts and what its buttons do; PNGs in both themes with `LEAF_RENDER_DIR`), `UpdateUiTest` (5: the button's
+  states, its colours from pixels, the strip, Settings › Updates), `CheckForUpdatesViewModelTest` (5, against a local
+  server: the check handed to the updater, a known release that isn't checked again, a failed install said once),
+  `MacUpdatesTest` (2 more: When Leaf quits swaps without opening, and a swap that fails then opens nothing) and
+  `DownloadUpdatesInBackgroundSettingTest` (2). 31 mutations of the updater, the dialog, the button, the script and
+  the setting were each caught by a named test, one after its test waited for the script to end: a swap that fails at
+  When Leaf quits opening Leaf, which the test had checked before the script got there.
+- **Not covered by a kept test:** `App.kt`'s part (a restart's quit, the install at exit, the failed install's dialog in
+  the tab that shows), the repository page's strip and button, and Settings opening the dialog over itself, which need
+  the window or the Dagger graph.
+- **Not yet:** the end to end run with a test build that trusts a test key and reads a local `latest.json` (D9), now
+  that the dialog can start an update; "Open the update" for a macOS copy that can't update itself (the plan shows the
+  DMG in Finder; it opens the release page); Windows and Linux installers; the docs of step 5.

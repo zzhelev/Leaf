@@ -109,13 +109,19 @@ The fork ships as **Leaf**, and its code, build and storage use Leaf's own names
        and the draft is made anyway. Leaf's side is in `app/.../updates/`: `ReleaseUpdates` checks a release's
        manifest and downloads the file for this Leaf (`releaseFileKindOf`) into `<app data>/updates/` (step 2), and
        `MacUpdates` installs a DMG over the running app with a script that swaps the two once Leaf has quit (step 3,
-       macOS); `App.start` finishes such an install. Nothing starts one yet.
+       macOS). `AppUpdater` (step 4) runs them one step at a time for the update dialog, the bottom bar's button and the
+       strip after an update, installs at a restart or a quit that the user asked for (`installAtExit`, from
+       `App.kt`'s exit), and finishes the last run's install at start. Windows and Linux update by hand until their
+       installers are built (`ByHandInstaller`).
   4. After publishing, update `latest.json` on `main` (`appVersion`, `appCode` = the new `APP_VERSION_CODE`,
-     `downloadUrl` = the release page) and push. Installed copies then show the update banner.
-     `UpdatesRepository.update` checks once for the whole app, every 5 minutes, and compares `appCode` only. A failed
-     check is logged and keeps the last answer. Users can also check right away (`checkNow`, `CheckForUpdatesDialog`):
-     "Check for updates" in the Actions list and on the Welcome page, and on macOS "Check for Updates…" in the Help
-     menu, the only menu in Leaf's menu bar (`App.kt`, macOS only).
+     `downloadUrl` = the release page) and push. Installed copies then show "Update X.Y.Z available" in the bottom
+     bar, which opens the update dialog (`CheckForUpdatesDialog`, fork-only since 2026-11-27: it updates Leaf, see
+     `docs/fork/auto-update.md`, section 14). `UpdatesRepository.update` checks once for the whole app, every 5
+     minutes, and compares `appCode` only. A failed check is logged and keeps the last answer. Users can also check
+     right away (`checkNow`): "Check for updates" in the Actions list, on the Welcome page and in Settings › Updates,
+     and on macOS "Check for Updates…" in the Help menu, the only menu in Leaf's menu bar (`App.kt`, macOS only).
+     Settings › Updates also has "Download updates in the background" (`download_updates_in_background`, off), which
+     downloads a release once it's found, and still installs only when the user says so.
 - **Test run without releasing:** Actions → Release Build → Run workflow. It only builds, and keeps the files as
   workflow artifacts for a week.
 - `leaf-0.1.0` was published by hand before the workflow existed. It's macOS only, and the app still reported
