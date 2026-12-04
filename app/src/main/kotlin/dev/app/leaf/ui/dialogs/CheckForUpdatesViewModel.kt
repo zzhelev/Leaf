@@ -23,7 +23,7 @@ import javax.inject.Inject
 sealed interface UpdateDialogState {
     data object CheckingForUpdates : UpdateDialogState
     data object UpToDate : UpdateDialogState
-    data class CheckFailed(val reason: String) : UpdateDialogState
+    data class CheckFailed(val reason: String, val details: String? = null) : UpdateDialogState
 
     /** The last run's install failed, and the Leaf from before it is back. */
     data class InstallFailed(val outcome: InstallOutcome) : UpdateDialogState
@@ -38,7 +38,7 @@ fun updateDialogStateOf(check: UpdateCheck?, progress: UpdateProgress?, outcome:
         progress != null -> UpdateDialogState.Updating(progress)
         check == null -> UpdateDialogState.CheckingForUpdates
         check is UpdateCheck.UpToDate -> UpdateDialogState.UpToDate
-        check is UpdateCheck.Failed -> UpdateDialogState.CheckFailed(check.reason)
+        check is UpdateCheck.Failed -> UpdateDialogState.CheckFailed(check.reason, check.details)
         // Shown until the updater has it
         check is UpdateCheck.Available -> UpdateDialogState.Updating(UpdateProgress.Checking(check.update))
         else -> UpdateDialogState.CheckingForUpdates

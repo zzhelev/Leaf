@@ -63,6 +63,9 @@ class ReleaseUpdatesTest {
 
         /** Sends the bytes in [pieces], a second apart, so that the whole answer takes `pieces - 1` seconds. */
         data class Slow(val bytes: ByteArray, val pieces: Int) : Answer
+
+        /** Sends half the bytes, then hangs up, as a connection that drops. */
+        data class Cut(val bytes: ByteArray) : Answer
     }
 
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
@@ -144,6 +147,13 @@ class ReleaseUpdatesTest {
                         exchange.responseBody.write(answer.bytes, start, minOf(piece, answer.bytes.size - start))
                         exchange.responseBody.flush()
                     }
+                }
+
+                // Closing the exchange with bytes missing closes the connection
+                is Answer.Cut -> {
+                    exchange.sendResponseHeaders(200, answer.bytes.size.toLong())
+                    exchange.responseBody.write(answer.bytes, 0, answer.bytes.size / 2)
+                    exchange.responseBody.flush()
                 }
 
                 is Answer.Endless -> {
@@ -353,6 +363,9 @@ class ReleaseUpdatesTest {
         answers[path(MANIFEST_FILE_NAME)] = Answer.Status(500)
         val failed = assertInstanceOf(ReleaseVerification.Failed::class.java, releaseUpdates().verify(latest()))
         assertTrue(failed.reason.contains("500"), failed.reason)
+        val details = failed.details!!.lines()
+        assertEquals("Fetching $base/leaf-$version/$MANIFEST_FILE_NAME", details[1])
+        assertTrue(details[2].startsWith("Answered 500"), details[2])
 
         signedByTheWorkflow()
         answers[path(signatureFileName("github"))] = Answer.Status(503)
@@ -502,6 +515,21 @@ class ReleaseUpdatesTest {
         val download = withTimeout(40.seconds) { updates.download(verified) }
 
         assertInstanceOf(UpdateDownload.Ready::class.java, download)
+    }
+
+    @Test
+    fun `a download that drops says, behind Show details, what it fetched and how far it got`(): Unit = runBlocking {
+        signedByTheWorkflow()
+        val updates = releaseUpdates()
+        val verified = verified(updates)
+        answers[path(verified.file.name)] = Answer.Cut(released(ReleaseFileKind.MACOS_ARM64).readBytes())
+
+        val download = withTimeout(20.seconds) { updates.download(verified) }
+
+        val details = assertInstanceOf(UpdateDownload.Failed::class.java, download).details!!.lines()
+        assertEquals(dev.app.leaf.runtimeDescription(), details[0])
+        assertEquals("Downloading ${verified.url}", details[1])
+        assertTrue(Regex("""Stopped after \d+\.\d s, at \d+\.\d of \d+\.\d MB""").matches(details[2]), details[2])
     }
 
     @Test

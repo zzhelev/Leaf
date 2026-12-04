@@ -11,6 +11,6 @@ sealed interface UpdateCheck {
     /** The latest release is this build or an older one. */
     data object UpToDate : UpdateCheck
 
-    /** The check got no release. [reason] says why, for the user. */
-    data class Failed(val reason: String) : UpdateCheck
+    /** The check got no release. [reason] says why, for the user, and [details] what a bug report needs. */
+    data class Failed(val reason: String, val details: String? = null) : UpdateCheck
 }

@@ -210,9 +210,9 @@ class UpdatesRepositoryTest {
         )
         val repository = repository(checkInterval = 1.hours)
 
-        assertEquals(UpdateCheck.Failed("$versionCheckUrl answered 404 Not Found"), repository.checkNow())
-        assertEquals(UpdateCheck.Failed("$versionCheckUrl answered 503 Service Unavailable"), repository.checkNow())
-        assertEquals(UpdateCheck.Failed("$versionCheckUrl didn't answer with a release"), repository.checkNow())
+        assertEquals("$versionCheckUrl answered 404 Not Found", reasonOf(repository.checkNow()))
+        assertEquals("$versionCheckUrl answered 503 Service Unavailable", reasonOf(repository.checkNow()))
+        assertEquals("$versionCheckUrl didn't answer with a release", reasonOf(repository.checkNow()))
         assertCouldNotReach(repository.checkNow())
     }
 
@@ -230,10 +230,11 @@ class UpdatesRepositoryTest {
         // .invalid never resolves (RFC 6761), like any host with no network
         val repository = repository(versionCheckUrl = "https://leaf-update-check.invalid/latest.json")
 
-        assertEquals(
-            UpdateCheck.Failed("Couldn't find the address of leaf-update-check.invalid."),
-            repository.checkNow(),
-        )
+        val failed = assertInstanceOf(UpdateCheck.Failed::class.java, repository.checkNow())
+
+        assertEquals("Couldn't find the address of leaf-update-check.invalid.", failed.reason)
+        // What a bug report needs, behind Show details
+        assertTrue(failed.details!!.contains("\nChecking https://leaf-update-check.invalid/latest.json\n"), failed.details)
     }
 
     @Test
@@ -245,7 +246,7 @@ class UpdatesRepositoryTest {
         val repository = repository(checkInterval = 1.hours)
         awaitUpdate(repository)
 
-        assertEquals(UpdateCheck.Failed("$versionCheckUrl answered 500 Internal Server Error"), repository.checkNow())
+        assertEquals("$versionCheckUrl answered 500 Internal Server Error", reasonOf(repository.checkNow()))
         assertEquals(update(CURRENT_VERSION_CODE + 1), repository.update.value)
     }
 
@@ -275,11 +276,9 @@ class UpdatesRepositoryTest {
         val repository = repository(checkInterval = 1.hours, proxyFor = { unusable })
 
         assertEquals(
-            UpdateCheck.Failed(
-                "Couldn't use the proxy socks5://proxy.example.com:1080 that HTTPS_PROXY names: Leaf can't send a " +
-                    "user name and password to a SOCKS proxy"
-            ),
-            repository.checkNow(),
+            "Couldn't use the proxy socks5://proxy.example.com:1080 that HTTPS_PROXY names: Leaf can't send a " +
+                "user name and password to a SOCKS proxy",
+            reasonOf(repository.checkNow()),
         )
         assertEquals(0, requests.get())
     }
@@ -319,6 +318,9 @@ class UpdatesRepositoryTest {
         scope = scope,
         proxyFor = proxyFor,
     )
+
+    /** A failed check's reason; its details, for a bug report, have Leaf's version and system in them. */
+    private fun reasonOf(check: UpdateCheck): String = assertInstanceOf(UpdateCheck.Failed::class.java, check).reason
 
     private fun assertCouldNotReach(check: UpdateCheck) {
         assertInstanceOf(UpdateCheck.Failed::class.java, check)

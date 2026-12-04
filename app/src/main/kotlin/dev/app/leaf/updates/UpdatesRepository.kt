@@ -99,7 +99,7 @@ class UpdatesRepository(
             currentCoroutineContext().ensureActive()
             printError(TAG, "Checking for updates failed: $e" + e.cause?.let { ", caused by $it" }.orEmpty())
 
-            return UpdateCheck.Failed(failureReason(e))
+            return UpdateCheck.Failed(failureReason(e), requestFailureDetails("Checking $versionCheckUrl", e))
         }
 
         return if (latestRelease != null && latestRelease.appCode > currentVersionCode) {

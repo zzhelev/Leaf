@@ -52,8 +52,16 @@ sealed interface UpdateProgress {
     /** The release, or its file, didn't check out, so nothing is installed. [reason] says why, for the user. */
     data class Refused(override val update: Update, val reason: String) : UpdateProgress
 
-    /** The network or this computer failed. [reason] says why, for the user; trying again starts the same step. */
-    data class Failed(override val update: Update, val reason: String, val whileDownloading: Boolean) : UpdateProgress
+    /**
+     * The network or this computer failed. [reason] says why, for the user, and [details], when known, what a bug
+     * report needs; trying again starts the same step.
+     */
+    data class Failed(
+        override val update: Update,
+        val reason: String,
+        val whileDownloading: Boolean,
+        val details: String? = null,
+    ) : UpdateProgress
 }
 
 /**
@@ -250,7 +258,8 @@ class AppUpdater(
 
             is ReleaseVerification.ByHand -> UpdateProgress.ByHand(update, byHandReason(verification.reason, update))
             is ReleaseVerification.Refused -> UpdateProgress.Refused(update, verification.reason)
-            is ReleaseVerification.Failed -> UpdateProgress.Failed(update, verification.reason, whileDownloading = false)
+            is ReleaseVerification.Failed ->
+                UpdateProgress.Failed(update, verification.reason, whileDownloading = false, verification.details)
         }
 
     // Holds the lock
@@ -278,7 +287,7 @@ class AppUpdater(
                 }
 
                 is UpdateDownload.Failed -> {
-                    moveOn(number, UpdateProgress.Failed(update, download.reason, whileDownloading = true))
+                    moveOn(number, UpdateProgress.Failed(update, download.reason, whileDownloading = true, download.details))
                     return@launch
                 }
             }

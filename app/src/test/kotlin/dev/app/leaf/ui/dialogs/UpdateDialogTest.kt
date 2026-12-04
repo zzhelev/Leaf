@@ -3,7 +3,13 @@
 
 package dev.app.leaf.ui.dialogs
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -17,6 +23,7 @@ import dev.app.leaf.updates.Update
 import dev.app.leaf.updates.UpdateCheck
 import dev.app.leaf.updates.UpdateProgress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
 import org.jetbrains.skia.EncodedImageFormat
@@ -24,6 +31,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
 import java.io.File
 
 private const val SIZE = 182_000_000L
@@ -165,6 +174,43 @@ class UpdateDialogTest {
     }
 
     @Test
+    fun `a failure's details open under it, and Copy puts them on the clipboard`(): Unit = runBlocking(Dispatchers.Swing) {
+        val reason = "github.com stopped answering for 30 seconds. Check your connection, then try again."
+        val failed = UpdateProgress.Failed(RELEASE, reason, whileDownloading = true, details = DETAILS)
+
+        DialogScene(updating(failed)).use { dialog ->
+            assertEquals(
+                listOf("Update Leaf", "Leaf couldn't download 1.11.0.", reason, "Show details", "Close", "Try again"),
+                dialog.texts(),
+            )
+
+            dialog.click("Show details")
+
+            assertEquals(
+                listOf("Update Leaf", "Leaf couldn't download 1.11.0.", reason, "Hide details", "Copy", DETAILS, "Close", "Try again"),
+                dialog.texts(),
+            )
+
+            dialog.click("Copy")
+            dialog.awaitText("Copied")
+
+            assertEquals(DETAILS, dialog.clipboard.text)
+
+            dialog.click("Hide details")
+
+            assertTrue("Show details" in dialog.texts())
+            assertFalse(DETAILS in dialog.texts())
+            assertEquals(emptyList<String>(), dialog.calls)
+        }
+
+        DialogScene(UpdateDialogState.CheckFailed("Couldn't find the address of github.com.", DETAILS)).use { dialog ->
+            dialog.click("Show details")
+
+            assertTrue(DETAILS in dialog.texts())
+        }
+    }
+
+    @Test
     fun `an install that failed says why, and tries again`(): Unit = runBlocking(Dispatchers.Swing) {
         val outcome = InstallOutcome("1.10.0", "1.11.0", isUpdated = false, reason = "Leaf 1.11.0 didn't start.")
 
@@ -250,6 +296,14 @@ class UpdateDialogTest {
             "ready-at-quit" to updating(UpdateProgress.Ready(RELEASE, atQuit = true)),
             "by-hand" to updating(UpdateProgress.ByHand(RELEASE, "Leaf can't write to /Applications.")),
             "refused" to updating(UpdateProgress.Refused(RELEASE, "No key that Leaf trusts signed it.")),
+            "download-failed-details" to updating(
+                UpdateProgress.Failed(
+                    RELEASE,
+                    "github.com stopped answering for 30 seconds. Check your connection, then try again.",
+                    whileDownloading = true,
+                    details = DETAILS,
+                ),
+            ),
             "install-failed" to UpdateDialogState.InstallFailed(
                 InstallOutcome("1.10.0", "1.11.0", isUpdated = false, reason = "Leaf 1.11.0 didn't start."),
             ),
@@ -258,6 +312,7 @@ class UpdateDialogTest {
         for ((name, state) in states) {
             for (theme in listOf(Theme.Light, Theme.Dark)) {
                 DialogScene(state, theme, density = 2f).use { dialog ->
+                    if (dialog.texts().contains("Show details")) dialog.click("Show details")
                     File(folder, "update-dialog-$name-${theme.name.lowercase()}.png").writeBytes(dialog.png())
                 }
             }
@@ -268,23 +323,26 @@ class UpdateDialogTest {
 
     private class DialogScene(state: UpdateDialogState, theme: Theme = Theme.Light, density: Float = 1f) : AutoCloseable {
         val calls = mutableListOf<String>()
+        val clipboard = RecordingClipboard()
 
         private val scene = ImageComposeScene(width = (640 * density).toInt(), height = (560 * density).toInt(), density = Density(density)) {
             AppTheme(selectedTheme = theme) {
-                UpdateDialogContent(
-                    state = state,
-                    actions = UpdateDialogActions(
-                        dismiss = { calls += "dismiss" },
-                        checkAgain = { calls += "check again" },
-                        download = { calls += "download" },
-                        cancelDownload = { calls += "cancel download" },
-                        installAtQuit = { calls += "install at quit" },
-                        restartNow = { calls += "restart now" },
-                        tryAgain = { calls += "try again" },
-                        tryInstallAgain = { calls += "try install again" },
-                        openPage = { calls += "open $it" },
-                    ),
-                )
+                CompositionLocalProvider(LocalClipboard provides clipboard) {
+                    UpdateDialogContent(
+                        state = state,
+                        actions = UpdateDialogActions(
+                            dismiss = { calls += "dismiss" },
+                            checkAgain = { calls += "check again" },
+                            download = { calls += "download" },
+                            cancelDownload = { calls += "cancel download" },
+                            installAtQuit = { calls += "install at quit" },
+                            restartNow = { calls += "restart now" },
+                            tryAgain = { calls += "try again" },
+                            tryInstallAgain = { calls += "try install again" },
+                            openPage = { calls += "open $it" },
+                        ),
+                    )
+                }
             }
         }
 
@@ -313,6 +371,17 @@ class UpdateDialogTest {
             scene.render()
         }
 
+        /** Renders until [text] shows, as Copy writes to the clipboard in a coroutine. */
+        suspend fun awaitText(text: String) {
+            repeat(100) {
+                scene.render()
+                if (text in texts()) return
+                delay(10)
+            }
+
+            error("No \"$text\" in ${texts()}")
+        }
+
         /** After the frames of the dialog's appearing, as a still render shows its first frame. */
         fun png(): ByteArray {
             repeat(12) {
@@ -337,5 +406,28 @@ class UpdateDialogTest {
         }
 
         override fun close() = scene.close()
+    }
+}
+
+/** What a failed download's details look like (`requestFailureDetails`). */
+private val DETAILS = """
+    Leaf 1.11.1 on Mac OS X 26.2 (aarch64), Java 25.0.4.1 from JetBrains s.r.o.
+    Downloading https://github.com/zzhelev/Leaf/releases/download/leaf-1.11.1/Leaf-1.11.1-macos-arm64.dmg
+    Stopped after 15.0 s, at 41.2 of 183.3 MB
+    io.ktor.client.plugins.HttpRequestTimeoutException: Request timeout has expired [url=https://release-assets.githubusercontent.com/github-production-release-asset/1401737684/485e8d18-8790-4dff-85d7-2c38fc256d52, request_timeout=unknown ms]
+""".trimIndent()
+
+/** A clipboard that keeps the text put on it, as the system's isn't there in a test. */
+@OptIn(ExperimentalComposeUiApi::class)
+private class RecordingClipboard : Clipboard {
+    @Volatile
+    var text: String? = null
+
+    override val nativeClipboard: NativeClipboard get() = error("Not used")
+
+    override suspend fun getClipEntry(): ClipEntry? = null
+
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+        text = (clipEntry?.nativeClipEntry as? Transferable)?.getTransferData(DataFlavor.stringFlavor) as? String
     }
 }

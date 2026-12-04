@@ -682,8 +682,17 @@ as the dialog's error.
   wide. The log keeps the exception.
 - **1.11.0 and 1.11.1 keep the bug:** on a slower connection, they can't download the release that fixes it, which has
   to be installed by hand once. Its release notes say so.
-- **Next, the user's idea:** a "Show details" row under the message, closed at first, with what a bug report needs
-  (Leaf's version and system, the file, how far the download got and after how long, the exception) and Copy, mocked up
-  for the user to decide.
-- **Tests:** `ReleaseUpdatesTest` (a download that takes 17 s finishes), `HttpClientsTest` (both direct clients have
-  the plugin), `RequestFailuresTest` (each message, Ktor's own and OkHttp's).
+- **Show details** (the user's idea, 2026-12-04, as mocked up: a log nobody finds tells no one about a bug like this):
+  under a failed check's or download's message, "Show details", closed at first (`ErrorDetails`, `ui/dialogs/`), opens
+  what a bug report needs in the code font, selectable, at most 160 dp before it scrolls, with Copy ("Copied" for 2 s).
+  `requestFailureDetails` writes it: what Leaf runs on (`runtimeDescription`, the log's first line), what it was doing
+  ("Downloading <url>", "Fetching <url>", "Checking <url>"), what the server answered, and for a download how far it got
+  (`downloadStoppedAt`: "Stopped after 15.0 s, at 41.2 of 183.3 MB", which would have shown this bug at a glance), then
+  the exception with up to three causes, every URL without its query. `UpdateCheck.Failed`, `ReleaseVerification.Failed`,
+  `UpdateDownload.Failed`, `UpdateProgress.Failed` and `UpdateDialogState.CheckFailed` carry it as `details`; a refusal
+  or a failed install has none, as their reasons say all Leaf knows. `ErrorDialog`'s stack trace, behind a double-click
+  on its icon, could take the same row.
+- **Tests:** `ReleaseUpdatesTest` (a download that takes 17 s finishes; a dropped one's and a 500's details),
+  `HttpClientsTest` (both direct clients have the plugin), `RequestFailuresTest` (each message, Ktor's own and OkHttp's;
+  the details, queries left out, causes), `UpdatesRepositoryTest` (a check's details), `UpdateDialogTest` (Show details,
+  Hide details, Copy onto the clipboard, a failed check's; a PNG of it open with `LEAF_RENDER_DIR`).

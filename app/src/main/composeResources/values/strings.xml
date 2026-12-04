@@ -105,6 +105,12 @@
     <string name="update_dialog_check_failed">Leaf couldn't check %1$s.</string>
     <string name="update_dialog_download_failed">Leaf couldn't download %1$s.</string>
     <string name="update_dialog_install_failed">Leaf %1$s wasn't installed, so Leaf %2$s is back.</string>
+    <string name="error_details_show">Show details</string>
+    <string name="error_details_hide">Hide details</string>
+    <string name="error_details_open">Open</string>
+    <string name="error_details_closed">Closed</string>
+    <string name="error_details_copy">Copy</string>
+    <string name="error_details_copied">Copied</string>
     <string name="bottom_info_bar_update_downloading">Downloading %1$s</string>
     <string name="bottom_info_bar_update_preparing">Preparing %1$s…</string>
     <string name="bottom_info_bar_update_ready">Restart to update to %1$s</string>

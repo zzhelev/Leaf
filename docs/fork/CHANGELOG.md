@@ -2,6 +2,15 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## Show details under a failed update (2026-12-04)
+
+- **Request:** the user's, after 1.11.2's fix: without a way to the log, a bug like the 15 s timeout goes unreported.
+- **Now:** a failed check or download of an update has "Show details" under its message, closed at first: Leaf's
+  version and system, what it fetched, how far a download got and after how long, and the error with its causes, every
+  URL without its query, with Copy.
+- **Not yet:** the same row in `ErrorDialog`, whose stack trace shows on a double-click of its icon.
+- Details: `docs/fork/auto-update.md`, section 15.
+
 ## /leaf-release, a skill that releases Leaf (2026-12-04)
 
 - **Request:** the user's, who asked for each release in a session's own words.
@@ -18,8 +27,8 @@ This file covers fork-only changes on `main` (called `fork/main` until 2026-10-0
 - **Now:** Leaf's own HTTP requests (updates, Git LFS) no longer stop 15 s after they start, a limit that Ktor's CIO
   engine has by default; they stop after 30 s without data. A failed update says why in a sentence (option A), with
   no URL in it.
-- **Not yet:** a "Show details" row with Copy, for bug reports. 1.11.0 and 1.11.1 can't download the fix on a slower
-  connection, so it's installed by hand once.
+- **Not yet:** 1.11.0 and 1.11.1 can't download the fix on a slower connection, so it's installed by hand once. A
+  "Show details" row with Copy came the same day (the entry above).
 - Details: `docs/fork/auto-update.md`, section 15.
 
 ## Updating Leaf from the update dialog, step 4 of Leaf updating itself (2026-11-27)

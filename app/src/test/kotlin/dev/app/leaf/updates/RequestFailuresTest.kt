@@ -71,4 +71,40 @@ class RequestFailuresTest {
         )
         assertEquals("Couldn't reach github.com: EOFException.", requestFailureReason("github.com", java.io.EOFException()))
     }
+
+    @Test
+    fun `details say what Leaf runs on, what it did, how far it got, and the exception, without URL queries`() {
+        val e = IOException("Request failed [url=$signedUrl]", java.net.SocketException("Connection reset"))
+
+        val details = requestFailureDetails(
+            "Downloading https://github.com/zzhelev/Leaf/releases/download/leaf-1.11.1/Leaf-1.11.1-macos-arm64.dmg",
+            e,
+            listOf(downloadStoppedAt(15_040_000_000, 41_234_567, 183_289_423)),
+        ).lines()
+
+        assertEquals(dev.app.leaf.runtimeDescription(), details[0])
+        assertEquals(
+            listOf(
+                "Downloading https://github.com/zzhelev/Leaf/releases/download/leaf-1.11.1/Leaf-1.11.1-macos-arm64.dmg",
+                "Stopped after 15.0 s, at 41.2 of 183.3 MB",
+                "java.io.IOException: Request failed [url=https://release-assets.githubusercontent.com/" +
+                    "github-production-release-asset/1401737684/485e8d18-8790-4dff-85d7-2c38fc256d52]",
+                "Caused by: java.net.SocketException: Connection reset",
+            ),
+            details.drop(1),
+        )
+    }
+
+    @Test
+    fun `details without an exception, and an exception without a message`() {
+        assertEquals(
+            listOf("Fetching https://github.com/a/b", "Answered 503 Service Unavailable"),
+            requestFailureDetails("Fetching https://github.com/a/b?x=1#f", more = listOf("Answered 503 Service Unavailable"))
+                .lines().drop(1),
+        )
+        assertEquals(
+            listOf("Checking https://x.example/latest.json", "java.io.EOFException"),
+            requestFailureDetails("Checking https://x.example/latest.json", java.io.EOFException()).lines().drop(1),
+        )
+    }
 }

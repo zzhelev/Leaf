@@ -158,7 +158,10 @@ private fun dialogParts(state: UpdateDialogState, actions: UpdateDialogActions):
             primary = tryAgain,
             onPrimary = actions.checkAgain,
             cancel = close,
-            content = { DialogWarning(state.reason) },
+            content = {
+                DialogWarning(state.reason)
+                state.details?.let { ErrorDetails(it) }
+            },
         )
 
         is UpdateDialogState.InstallFailed -> DialogParts(
@@ -279,7 +282,10 @@ private fun updatingParts(
             primary = tryAgain,
             onPrimary = actions.tryAgain,
             cancel = close,
-            content = { DialogWarning(progress.reason) },
+            content = {
+                DialogWarning(progress.reason)
+                progress.details?.let { ErrorDetails(it) }
+            },
         )
     }
 }

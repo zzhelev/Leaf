@@ -4,12 +4,14 @@
 package dev.app.leaf.updates
 
 import dev.app.leaf.data.network.HTTP_IDLE_TIMEOUT_SECONDS
+import dev.app.leaf.runtimeDescription
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.Url
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.channels.UnresolvedAddressException
+import java.util.Locale
 
 private const val CHECK_CONNECTION = "Check your connection, then try again."
 
@@ -56,3 +58,35 @@ private fun hostOf(url: String): String = try {
 } catch (e: Exception) {
     url.substringBefore('?')
 }
+
+/** A URL's query and fragment: GitHub's download links carry a signature there, which no bug report needs. */
+private val URL_QUERY = Regex("""(https?://[^\s?#,;\]\[)("'<>]+)[?#][^\s,;\]\[)("'<>]*""")
+
+/** How many of an exception's causes the details list. */
+private const val MAX_CAUSES = 3
+
+/**
+ * What a bug report needs about a failed request (fork-only), for the update dialog's Show details: what Leaf runs
+ * on, what it was [doing], what else is known ([more]), and [e] with its causes, each URL without its query.
+ */
+internal fun requestFailureDetails(doing: String, e: Throwable? = null, more: List<String> = emptyList()): String = buildList {
+    add(runtimeDescription())
+    add(withoutQueries(doing))
+    addAll(more.map(::withoutQueries))
+
+    var cause = e
+    var depth = 0
+
+    while (cause != null && depth <= MAX_CAUSES) {
+        val line = withoutQueries("${cause::class.java.name}: ${cause.message.orEmpty()}").trimEnd(' ', ':')
+        add(if (depth == 0) line else "Caused by: $line")
+        cause = cause.cause?.takeIf { it !== cause }
+        depth++
+    }
+}.joinToString("\n")
+
+internal fun withoutQueries(text: String): String = text.replace(URL_QUERY) { it.groupValues[1] }
+
+/** "Stopped after 15.0 s, at 41.2 of 183.3 MB": how far a download got, and how long it took. */
+internal fun downloadStoppedAt(elapsedNanos: Long, written: Long, size: Long): String =
+    "Stopped after %.1f s, at %.1f of %.1f MB".format(Locale.ROOT, elapsedNanos / 1e9, written / 1e6, size / 1e6)

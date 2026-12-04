@@ -78,8 +78,11 @@ sealed interface ReleaseVerification {
     /** The manifest didn't check out, so nothing is downloaded. [reason] says why, for the user. */
     data class Refused(val reason: String) : ReleaseVerification
 
-    /** The manifest couldn't be read: the network, a proxy, the server. [reason] says why, for the user. */
-    data class Failed(val reason: String) : ReleaseVerification
+    /**
+     * The manifest couldn't be read: the network, a proxy, the server. [reason] says why, for the user, and [details]
+     * what a bug report needs.
+     */
+    data class Failed(val reason: String, val details: String? = null) : ReleaseVerification
 }
 
 enum class ByHandReason {
@@ -107,8 +110,11 @@ sealed interface UpdateDownload {
     /** What was downloaded isn't what the manifest lists, and was deleted. [reason] says why, for the user. */
     data class Refused(val reason: String) : UpdateDownload
 
-    /** The download didn't finish: the network, a proxy, the server. [reason] says why, for the user. */
-    data class Failed(val reason: String) : UpdateDownload
+    /**
+     * The download didn't finish: the network, a proxy, the server. [reason] says why, for the user, and [details]
+     * what a bug report needs, how far the download got included.
+     */
+    data class Failed(val reason: String, val details: String? = null) : UpdateDownload
 }
 
 /** Checks a release and downloads its file for this Leaf: [ReleaseUpdates], or a stand-in in tests. */
@@ -126,7 +132,7 @@ private sealed interface Fetched {
     class Bytes(val bytes: ByteArray) : Fetched
     data object NotFound : Fetched
     data object TooLarge : Fetched
-    data class Failed(val reason: String) : Fetched
+    data class Failed(val reason: String, val details: String) : Fetched
 }
 
 /**
@@ -185,14 +191,14 @@ class ReleaseUpdates(
             is Fetched.Bytes -> manifest.bytes
             Fetched.NotFound -> return ReleaseVerification.ByHand(ByHandReason.NO_MANIFEST)
             Fetched.TooLarge -> return refused("Leaf $version's $MANIFEST_FILE_NAME is larger than a manifest can be.")
-            is Fetched.Failed -> return ReleaseVerification.Failed(manifest.reason)
+            is Fetched.Failed -> return ReleaseVerification.Failed(manifest.reason, manifest.details)
         }
 
         val signatures = trusted.associate { key ->
             key.name to when (val signature = fetch(fileUrl(version, signatureFileName(key.name)), MAX_SIGNATURE_BYTES)) {
                 is Fetched.Bytes -> signature.bytes
                 Fetched.NotFound, Fetched.TooLarge -> null
-                is Fetched.Failed -> return ReleaseVerification.Failed(signature.reason)
+                is Fetched.Failed -> return ReleaseVerification.Failed(signature.reason, signature.details)
             }
         }
         val check = checkReleaseSignatures(bytes, signatures, trusted, required)
@@ -289,15 +295,16 @@ class ReleaseUpdates(
         }
 
         var isReady = false
+        val trace = DownloadTrace(verified.url, file.size)
 
         try {
             val result = try {
-                downloadTo(part, verified, onProgress)
+                downloadTo(part, verified, trace, onProgress)
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 printError(TAG, "Downloading ${verified.url} failed: $e")
 
-                UpdateDownload.Failed(failureReason(verified.url, e))
+                UpdateDownload.Failed(failureReason(verified.url, e), trace.details(e))
             }
 
             if (result is UpdateDownload.Ready) {
@@ -320,6 +327,7 @@ class ReleaseUpdates(
     private suspend fun downloadTo(
         part: File,
         verified: ReleaseVerification.Verified,
+        trace: DownloadTrace,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): UpdateDownload {
         val file = verified.file
@@ -328,7 +336,10 @@ class ReleaseUpdates(
 
         return clientFor(url).prepareGet(url).execute { response ->
             if (response.status != HttpStatusCode.OK) {
-                return@execute UpdateDownload.Failed("${Url(url).host} answered ${response.status} for ${file.name}.")
+                return@execute UpdateDownload.Failed(
+                    "${Url(url).host} answered ${response.status} for ${file.name}.",
+                    trace.details(more = "Answered ${response.status}"),
+                )
             }
 
             val channel = response.bodyAsChannel()
@@ -351,6 +362,7 @@ class ReleaseUpdates(
                         output.write(buffer, 0, read)
                         digest.update(buffer, 0, read)
                         written += read
+                        trace.written = written
                         onProgress(minOf(written, file.size), file.size)
                     }
                 }
@@ -361,7 +373,8 @@ class ReleaseUpdates(
             when {
                 written > file.size -> refusedDownload("${file.name} is larger than its manifest says, so Leaf deleted it.")
                 written < file.size -> UpdateDownload.Failed(
-                    "The download of ${file.name} stopped at ${written} of ${file.size} bytes."
+                    "The download of ${file.name} stopped at ${written} of ${file.size} bytes.",
+                    trace.details(),
                 )
 
                 sha256 != file.sha256 -> refusedDownload(
@@ -381,7 +394,11 @@ class ReleaseUpdates(
         clientFor(url).prepareGet(url).execute { response ->
             when {
                 response.status == HttpStatusCode.NotFound -> Fetched.NotFound
-                response.status != HttpStatusCode.OK -> Fetched.Failed("${Url(url).host} answered ${response.status}.")
+                response.status != HttpStatusCode.OK -> Fetched.Failed(
+                    "${Url(url).host} answered ${response.status}.",
+                    requestFailureDetails("Fetching $url", more = listOf("Answered ${response.status}")),
+                )
+
                 else -> {
                     val channel = response.bodyAsChannel()
                     val bytes = channel.readRemaining(maxBytes + 1L).readByteArray()
@@ -394,7 +411,7 @@ class ReleaseUpdates(
         currentCoroutineContext().ensureActive()
         printError(TAG, "Fetching $url failed: $e")
 
-        Fetched.Failed(failureReason(url, e))
+        Fetched.Failed(failureReason(url, e), requestFailureDetails("Fetching $url", e))
     }
 
     private suspend fun clientFor(url: String): HttpClient =
@@ -418,6 +435,20 @@ class ReleaseUpdates(
 
         const val PART_SUFFIX = ".part"
     }
+}
+
+/** How far a download got, for the details of its failure. */
+private class DownloadTrace(private val url: String, private val size: Long) {
+    private val started = System.nanoTime()
+
+    @Volatile
+    var written = 0L
+
+    fun details(e: Throwable? = null, more: String? = null): String = requestFailureDetails(
+        "Downloading $url",
+        e,
+        listOfNotNull(more, downloadStoppedAt(System.nanoTime() - started, written, size)),
+    )
 }
 
 private fun failureReason(url: String, e: Exception): String = when (e) {
