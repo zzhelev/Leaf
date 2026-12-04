@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import dev.app.leaf.AppConstants
 import dev.app.leaf.domain.models.ui.Theme
@@ -109,6 +110,23 @@ class UpdateDialogTest {
             dialog.click("Restart now")
 
             assertEquals(listOf("install at quit", "restart now"), dialog.calls)
+        }
+    }
+
+    @Test
+    fun `a ready update's notes are on one line, a longer version's too`(): Unit = runBlocking(Dispatchers.Swing) {
+        for (version in listOf("1.11.0", "1.12.10")) {
+            val release = RELEASE.copy(appVersion = version)
+
+            DialogScene(updating(UpdateProgress.Ready(release))).use { dialog ->
+                val note = "Leaf closes and opens again on $version, with the same tabs."
+                assertEquals(1, dialog.lineCount(note), note)
+            }
+
+            DialogScene(updating(UpdateProgress.Ready(release, atQuit = true))).use { dialog ->
+                val note = "Leaf $version installs when Leaf quits."
+                assertEquals(1, dialog.lineCount(note), note)
+            }
         }
     }
 
@@ -352,6 +370,15 @@ class UpdateDialogTest {
 
         fun texts(): List<String> = nodes().flatMap { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        }
+
+        /** How many lines the text [text] takes. */
+        fun lineCount(text: String): Int {
+            val node = nodes().single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
+            val layouts = mutableListOf<TextLayoutResult>()
+            checkNotNull(node.config[SemanticsActions.GetTextLayoutResult].action).invoke(layouts)
+
+            return layouts.single().lineCount
         }
 
         /** Whether the element with the text [text] takes a click: a disabled button doesn't. */

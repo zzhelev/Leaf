@@ -2,6 +2,14 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## A wider update dialog, and a download button that keeps still (2026-12-04)
+
+- **Request:** the user's, after updating to 1.11.3 from Leaf: the ready note left "tabs." alone on a line, and the
+  bottom bar's download button moved left and right as its percent changed.
+- **Now:** the update dialog's content is 380 dp wide (was 360), and the button's percent is as wide as "100%" in digits
+  of one width.
+- Details: `docs/fork/auto-update.md`, sections 14 and 15.
+
 ## Show details under a failed update (2026-12-04)
 
 - **Request:** the user's, after 1.11.2's fix: without a way to the log, a bug like the 15 s timeout goes unreported.

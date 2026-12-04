@@ -7,9 +7,14 @@ import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.app.leaf.AppConstants
 import dev.app.leaf.app.generated.resources.Res
@@ -103,12 +108,29 @@ internal fun UpdateBarButton(button: UpdateButton, onClick: () -> Unit, modifier
                 modifier = Modifier.width(48.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
             )
 
-            Text(
-                text = "${button.percent}%",
-                style = MaterialTheme.typography.body2,
-                color = colors.content,
-                maxLines = 1,
-            )
+            DownloadPercent(button.percent, color = colors.content)
         }
     }
+}
+
+/**
+ * The download's percent, as wide as "100%" in digits of one width, so that the button keeps its width while the
+ * number changes. The bar puts the button at its right, so a narrower number moved the button's left edge.
+ */
+@Composable
+private fun DownloadPercent(percent: Int, color: Color) {
+    val style = MaterialTheme.typography.body2.copy(fontFeatureSettings = "tnum")
+    val measurer = rememberTextMeasurer()
+    val width = with(LocalDensity.current) {
+        remember(style, measurer, this) { measurer.measure("100%", style, maxLines = 1).size.width.toDp() }
+    }
+
+    Text(
+        text = "$percent%",
+        style = style,
+        color = color,
+        maxLines = 1,
+        textAlign = TextAlign.End,
+        modifier = Modifier.width(width),
+    )
 }

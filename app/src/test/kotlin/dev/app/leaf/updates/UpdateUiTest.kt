@@ -92,6 +92,18 @@ class UpdateUiTest {
         }
 
     @Test
+    fun `a download's button keeps its width while its percent changes`(): Unit = runBlocking(Dispatchers.Swing) {
+        val widths = listOf(0, 1, 7, 10, 45, 88, 99, 100).associateWith { percent ->
+            Scene { UpdateBarButton(UpdateButton.Downloading("1.11.0", percent), onClick = {}) }.use { scene ->
+                assertEquals(listOf("Downloading 1.11.0", "$percent%"), scene.texts())
+                scene.clickable("Downloading 1.11.0").width
+            }
+        }
+
+        assertEquals(1, widths.values.toSet().size, "$widths")
+    }
+
+    @Test
     fun `the strip after an update says to which version, with what's new and a close button`(): Unit =
         runBlocking(Dispatchers.Swing) {
             val calls = mutableListOf<String>()

@@ -639,7 +639,9 @@ mockup. Built on `feature/auto-update`.
   dialog says the rest.
 - **The bottom bar** (`UpdateButton`, `updateButtonOf`, `UpdateBarButton`): "Update 1.11.0 available", "Downloading
   1.11.0" with a bar and the percent, "Preparing 1.11.0…", and "Restart to update to 1.11.0" in the main action's
-  colours. A click opens the dialog, where it opened the release page.
+  colours. A click opens the dialog, where it opened the release page. The percent is as wide as "100%", in digits of
+  one width (`DownloadPercent`, 2026-12-04): the bar keeps the button at its right, so its left edge moved a few pixels
+  each time the number got wider or narrower.
 - **After an update:** a strip under the toolbar of every repository tab, "Leaf was updated to 1.11.0." with What's new
   and ×, the success strip's colours (`UpdatedStrip`), until it's closed. The Welcome page has none.
 - **The setting** (D3): Settings › Updates, a page under Network: "Download updates in the background", off
@@ -678,8 +680,9 @@ as the dialog's error.
   `HTTP_IDLE_TIMEOUT_SECONDS` (30) without a byte either way, as the clients through a proxy already had.
 - **The message** (`updates/RequestFailures.kt`, option A of the two drawn for the user): a sentence for an address that
   isn't found, a connection that isn't made, one that goes quiet for 30 s, and a request that takes too long; else the
-  exception's message without Ktor's `[url=…]` details and with any other URL cut to its host. The dialog stays 360 dp
-  wide. The log keeps the exception.
+  exception's message without Ktor's `[url=…]` details and with any other URL cut to its host. The dialog stayed 360 dp
+  wide; it's 380 dp since 2026-12-04, as 360 left "tabs." alone on the ready note's second line. The log keeps the
+  exception.
 - **1.11.0 and 1.11.1 keep the bug:** on a slower connection, they can't download the release that fixes it, which has
   to be installed by hand once. Its release notes say so.
 - **Show details** (the user's idea, 2026-12-04, as mocked up: a log nobody finds tells no one about a bug like this):

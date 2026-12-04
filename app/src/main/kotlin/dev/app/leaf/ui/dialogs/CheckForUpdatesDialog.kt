@@ -34,7 +34,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
 import kotlin.math.roundToLong
 
-private val CONTENT_WIDTH = 360.dp
+/** Wide enough for the notes to keep their last word on their line: 360 dp left "tabs." alone on one. */
+private val CONTENT_WIDTH = 380.dp
 
 /** What the update dialog's buttons and links do. */
 class UpdateDialogActions(
