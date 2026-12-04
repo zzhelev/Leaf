@@ -30,6 +30,7 @@ import io.ktor.http.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -367,6 +368,10 @@ class ReleaseUpdates(
                     }
                 }
             }
+
+            // Leaf stopped one byte past the size, reading on Dispatchers.IO. Ktor's cleanup then sometimes waited for the
+            // rest of the body, which may not end (a race in Ktor 3.3.2), until the response is cancelled
+            if (written > file.size) response.cancel()
 
             val sha256 = digest.digest().toHex()
 

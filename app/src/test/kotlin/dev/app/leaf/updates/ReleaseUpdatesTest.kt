@@ -452,9 +452,13 @@ class ReleaseUpdatesTest {
         val verified = verified(updates)
         answers[path(verified.file.name)] = Answer.Endless(ByteArray(64 * 1024) { 'x'.code.toByte() })
 
-        val download = withTimeout(10.seconds) { updates.download(verified) }
+        // Leaf reads on Dispatchers.IO and stops one byte past the size. Ktor's cleanup then sometimes waited for the
+        // rest of the body, which doesn't end (it stopped the CI run of d46fea70), until Leaf cancelled the response
+        repeat(200) {
+            val download = withTimeout(5.seconds) { updates.download(verified) }
 
-        assertRefusedDownload(download, "is larger than its manifest says")
+            assertRefusedDownload(download, "is larger than its manifest says")
+        }
     }
 
     @Test

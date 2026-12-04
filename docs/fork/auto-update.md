@@ -692,6 +692,13 @@ as the dialog's error.
   `UpdateDownload.Failed`, `UpdateProgress.Failed` and `UpdateDialogState.CheckFailed` carry it as `details`; a refusal
   or a failed install has none, as their reasons say all Leaf knows. `ErrorDialog`'s stack trace, behind a double-click
   on its icon, could take the same row.
+- **A download that Leaf stops early** (2026-12-04, found when CI failed on `d46fea70`): Leaf reads the file on
+  `Dispatchers.IO` and stops one byte past its size. Ktor's cleanup after `execute` then sometimes waited for the rest
+  of the body: in about one of ten tries against a body that doesn't end, until CIO's 15 s limit before the fix, and
+  with no limit after it (the probes stopped it at 20 s). Cancelling the response once Leaf stops (`downloadTo`) ends
+  it. Reading on the caller's own coroutine, as the manifest's `fetch` does, didn't hang in 600 tries.
+  `ReleaseUpdatesTest` refuses such a file 200 times in a row, about 1 s, which met the hang in each of 4 runs without
+  the cancel.
 - **Tests:** `ReleaseUpdatesTest` (a download that takes 17 s finishes; a dropped one's and a 500's details),
   `HttpClientsTest` (both direct clients have the plugin), `RequestFailuresTest` (each message, Ktor's own and OkHttp's;
   the details, queries left out, causes), `UpdatesRepositoryTest` (a check's details), `UpdateDialogTest` (Show details,
