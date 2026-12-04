@@ -30,6 +30,8 @@ import dev.app.leaf.domain.models.OperationType
 import dev.app.leaf.domain.network.HttpRequestSettings
 import dev.app.leaf.domain.network.NetworkConstants
 import dev.app.leaf.domain.network.ProxyChoice
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -104,6 +106,15 @@ class HttpClientsTest {
     fun restoreSystemReader() {
         git.close()
         SystemReader.setInstance(originalReader)
+    }
+
+    @Test
+    fun `both direct clients have timeouts of their own, not CIO's 15 s for a whole request`() {
+        // Without the plugin, CIO stops a request 15 s after it starts, the body included (ReleaseUpdatesTest has a
+        // download of 17 s)
+        for (client in listOf(createHttpClient(), createHttpClientWithoutTlsVerification())) {
+            client.use { assertNotNull(it.pluginOrNull(HttpTimeout)) }
+        }
     }
 
     @Test

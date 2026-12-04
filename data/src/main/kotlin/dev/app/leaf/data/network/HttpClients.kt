@@ -8,6 +8,8 @@ import dev.app.leaf.domain.network.ProxyChoice
 import io.ktor.client.*
 import io.ktor.client.engine.cio.*
 import io.ktor.client.engine.okhttp.*
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.logging.*
 import org.eclipse.jgit.lib.Config
 import org.eclipse.jgit.transport.HttpConfig
@@ -27,8 +29,14 @@ private const val TAG = "HttpClients"
 
 private const val PROXY_AUTHORIZATION = "Proxy-Authorization"
 
-/** How long a request through a proxy waits for the next byte, either way. */
-private const val PROXIED_IO_TIMEOUT_SECONDS = 30L
+/**
+ * How long a request waits for the next byte, either way (fork-only). Nothing limits a whole request: a release's
+ * DMG or a large Git LFS object takes minutes on a slow connection.
+ */
+const val HTTP_IDLE_TIMEOUT_SECONDS = 30L
+
+/** How long a request waits for its connection: OkHttp's default, which the clients through a proxy have. */
+private const val CONNECT_TIMEOUT_SECONDS = 10L
 
 /**
  * The client for Leaf's own HTTP requests (Git LFS, the update check) that go directly, without a proxy (for those,
@@ -36,6 +44,7 @@ private const val PROXIED_IO_TIMEOUT_SECONDS = 30L
  */
 fun createHttpClient(): HttpClient = HttpClient(CIO) {
     installLogging()
+    installTimeouts()
 }
 
 /**
@@ -44,6 +53,7 @@ fun createHttpClient(): HttpClient = HttpClient(CIO) {
  */
 fun createHttpClientWithoutTlsVerification(): HttpClient = HttpClient(CIO) {
     installLogging()
+    installTimeouts()
 
     engine {
         https {
@@ -106,8 +116,8 @@ private fun createProxiedHttpClient(proxy: ProxyChoice, sslVerify: Boolean): Htt
             this.proxy = Proxy(type, InetSocketAddress.createUnresolved(host, port))
 
             config {
-                readTimeout(PROXIED_IO_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                writeTimeout(PROXIED_IO_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                readTimeout(HTTP_IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                writeTimeout(HTTP_IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
                 if (credentials != null) {
                     val authorization = credentials.authorization
@@ -162,6 +172,19 @@ fun Config.isSslVerify(url: String): Boolean {
     }
 
     return HttpConfig(this, uri).isSslVerify
+}
+
+/**
+ * Ktor's CIO engine gives up on a request 15 s after it starts, the body included, unless the client has the
+ * HttpTimeout plugin (fork-only fix, 2026-12-04): Leaf's updates stopped 15 s into a 183 MB download. With it, a request
+ * may take as long as it needs while data comes, and stops after [HTTP_IDLE_TIMEOUT_SECONDS] without any.
+ */
+private fun HttpClientConfig<*>.installTimeouts() {
+    install(HttpTimeout) {
+        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+        connectTimeoutMillis = CONNECT_TIMEOUT_SECONDS * 1000
+        socketTimeoutMillis = HTTP_IDLE_TIMEOUT_SECONDS * 1000
+    }
 }
 
 private fun HttpClientConfig<*>.installLogging() {

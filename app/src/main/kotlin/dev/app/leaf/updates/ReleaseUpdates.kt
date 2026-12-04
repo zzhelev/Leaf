@@ -40,9 +40,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
-import java.io.IOException
-import java.net.UnknownHostException
-import java.nio.channels.UnresolvedAddressException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
@@ -423,15 +420,9 @@ class ReleaseUpdates(
     }
 }
 
-private fun failureReason(url: String, e: Exception): String {
-    val host = Url(url).host
-
-    return when (e) {
-        is UnusableProxyException -> "Couldn't use the proxy ${e.proxy.proxy} that ${e.proxy.source} names."
-        is UnresolvedAddressException, is UnknownHostException -> "Couldn't find the address of $host."
-        is IOException -> "Couldn't reach $host: ${e.message ?: e::class.simpleName}."
-        else -> "Couldn't reach $host: ${e.message ?: e::class.simpleName}."
-    }
+private fun failureReason(url: String, e: Exception): String = when (e) {
+    is UnusableProxyException -> "Couldn't use the proxy ${e.proxy.proxy} that ${e.proxy.source} names."
+    else -> requestFailureReason(Url(url).host, e)
 }
 
 /** Deletes the files in [folder] but [keep], and their `.part` files: what an earlier update left. */

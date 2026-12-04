@@ -60,6 +60,9 @@ class ReleaseUpdatesTest {
 
         /** Sends [chunk] again and again, without a length, until the client hangs up or the test ends. */
         data class Endless(val chunk: ByteArray) : Answer
+
+        /** Sends the bytes in [pieces], a second apart, so that the whole answer takes `pieces - 1` seconds. */
+        data class Slow(val bytes: ByteArray, val pieces: Int) : Answer
     }
 
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
@@ -130,6 +133,17 @@ class ReleaseUpdatesTest {
                     exchange.responseBody.write(answer.bytes, 0, answer.bytes.size / 2)
                     exchange.responseBody.flush()
                     endStalled.await(30, TimeUnit.SECONDS)
+                }
+
+                is Answer.Slow -> {
+                    exchange.sendResponseHeaders(200, answer.bytes.size.toLong())
+                    val piece = (answer.bytes.size + answer.pieces - 1) / answer.pieces
+
+                    for ((index, start) in (answer.bytes.indices step piece).withIndex()) {
+                        if (index > 0) Thread.sleep(1_000)
+                        exchange.responseBody.write(answer.bytes, start, minOf(piece, answer.bytes.size - start))
+                        exchange.responseBody.flush()
+                    }
                 }
 
                 is Answer.Endless -> {
@@ -474,6 +488,20 @@ class ReleaseUpdatesTest {
 
         assertArrayEquals(released(ReleaseFileKind.MACOS_ARM64).readBytes(), ready.file.readBytes())
         assertTrue(requests.contains("/objects/$name"))
+    }
+
+    @Test
+    fun `a download that takes longer than 15 seconds finishes`(): Unit = runBlocking {
+        // Ktor's CIO engine gave up on any request 15 s after it started, the body included, so the 183 MB DMG of
+        // Leaf 1.11.1 never downloaded on a connection slower than about 100 Mbit/s. This one takes 17 s.
+        signedByTheWorkflow()
+        val updates = releaseUpdates()
+        val verified = verified(updates)
+        answers[path(verified.file.name)] = Answer.Slow(released(ReleaseFileKind.MACOS_ARM64).readBytes(), pieces = 18)
+
+        val download = withTimeout(40.seconds) { updates.download(verified) }
+
+        assertInstanceOf(UpdateDownload.Ready::class.java, download)
     }
 
     @Test

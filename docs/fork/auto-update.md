@@ -662,3 +662,28 @@ mockup. Built on `feature/auto-update`.
 - **Not yet:** the end to end run with a test build that trusts a test key and reads a local `latest.json` (D9), now
   that the dialog can start an update; "Open the update" for a macOS copy that can't update itself (the plan shows the
   DMG in Finder; it opens the release page); Windows and Linux installers; the docs of step 5.
+
+## 15. Downloads that take longer than 15 seconds (2026-12-04)
+
+The first real update, 1.11.0 and 1.11.1 to the next release, failed on the user's Mac: each try stopped 15 s into the
+183 MB DMG, with Ktor's `HttpRequestTimeoutException` and GitHub's signed download link, over a thousand characters,
+as the dialog's error.
+
+- **The cause:** Ktor's CIO engine gives up on a request 15 s after it starts, the body included
+  (`CIOEngineConfig.requestTimeout`), unless the client has the `HttpTimeout` plugin. Leaf's direct clients
+  (`createHttpClient`, `createHttpClientWithoutTlsVerification`) had none, so every download that took longer failed:
+  the update's DMG on a connection slower than about 100 Mbit/s, and a large Git LFS object too. The clients through a
+  proxy run on OkHttp, which has no such limit.
+- **The fix:** both direct clients install `HttpTimeout`: no limit on a whole request, 10 s to connect, and
+  `HTTP_IDLE_TIMEOUT_SECONDS` (30) without a byte either way, as the clients through a proxy already had.
+- **The message** (`updates/RequestFailures.kt`, option A of the two drawn for the user): a sentence for an address that
+  isn't found, a connection that isn't made, one that goes quiet for 30 s, and a request that takes too long; else the
+  exception's message without Ktor's `[url=…]` details and with any other URL cut to its host. The dialog stays 360 dp
+  wide. The log keeps the exception.
+- **1.11.0 and 1.11.1 keep the bug:** on a slower connection, they can't download the release that fixes it, which has
+  to be installed by hand once. Its release notes say so.
+- **Next, the user's idea:** a "Show details" row under the message, closed at first, with what a bug report needs
+  (Leaf's version and system, the file, how far the download got and after how long, the exception) and Copy, mocked up
+  for the user to decide.
+- **Tests:** `ReleaseUpdatesTest` (a download that takes 17 s finishes), `HttpClientsTest` (both direct clients have
+  the plugin), `RequestFailuresTest` (each message, Ktor's own and OkHttp's).

@@ -231,7 +231,7 @@ class UpdatesRepositoryTest {
         val repository = repository(versionCheckUrl = "https://leaf-update-check.invalid/latest.json")
 
         assertEquals(
-            UpdateCheck.Failed("Couldn't find the address of leaf-update-check.invalid"),
+            UpdateCheck.Failed("Couldn't find the address of leaf-update-check.invalid."),
             repository.checkNow(),
         )
     }

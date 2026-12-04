@@ -2,6 +2,16 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## Update downloads that take longer than 15 seconds (2026-12-04)
+
+- **Request:** the user's, after the update from 1.11.1 failed with a dialog full of GitHub's signed download link.
+- **Now:** Leaf's own HTTP requests (updates, Git LFS) no longer stop 15 s after they start, a limit that Ktor's CIO
+  engine has by default; they stop after 30 s without data. A failed update says why in a sentence (option A), with
+  no URL in it.
+- **Not yet:** a "Show details" row with Copy, for bug reports. 1.11.0 and 1.11.1 can't download the fix on a slower
+  connection, so it's installed by hand once.
+- Details: `docs/fork/auto-update.md`, section 15.
+
 ## Updating Leaf from the update dialog, step 4 of Leaf updating itself (2026-11-27)
 
 - **Request:** the user's, the next step of `docs/fork/auto-update.md`; option A of the mockups, chosen by the user,

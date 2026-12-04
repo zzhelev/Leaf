@@ -278,6 +278,9 @@ asking.
     for its URL (`Config.isSslVerify`, through JGit's `HttpConfig`), as git-lfs does. A request through a proxy goes
     on OkHttp (`ProxiedHttpClients`), the others on CIO (see Leaf's own requests through a proxy, under Remote
     operations).
+  - A request has no time limit as a whole, and stops after 30 s without a byte (`HTTP_IDLE_TIMEOUT_SECONDS`). CIO
+    stops any request 15 s after it starts, body included, unless the client has Ktor's `HttpTimeout` plugin: until
+    2026-12-04 no update download of the 183 MB DMG finished on a slower connection (`docs/fork/auto-update.md`, 15).
 - `ui`: empty placeholder module (only `build.gradle.kts`).
 - `textmate` (fork-only, 2026-10-23): the engine that colours code (see Syntax highlighting), a copy of
   kotlin-textmate's (MIT, a Kotlin port of vscode-textmate) in its own package `dev.textmate`, on Joni and jcodings.

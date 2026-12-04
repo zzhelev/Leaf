@@ -26,8 +26,6 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import java.net.UnknownHostException
-import java.nio.channels.UnresolvedAddressException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
@@ -134,9 +132,7 @@ class UpdatesRepository(
         return when (e) {
             is UnexpectedAnswerException -> e.reason
             is UnusableProxyException -> unusableProxyReason(e.proxy)
-            // Also what happens offline. The exception has no message.
-            is UnresolvedAddressException, is UnknownHostException -> "Couldn't find the address of $host"
-            else -> "Couldn't reach $host: ${e.message ?: e::class.simpleName}"
+            else -> requestFailureReason(host, e)
         }
     }
 }
