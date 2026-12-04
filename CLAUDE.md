@@ -89,39 +89,31 @@ The fork ships as **Leaf**, and its code, build and storage use Leaf's own names
 
 ## Releases
 
+- **`/leaf-release [patch | minor | major | X.Y.Z]`** (fork-only, 2026-12-04, `.claude/skills/leaf-release/`) does a
+  release from `origin/main`, in a worktree of its own: it checks CI, bumps the version, writes the notes, asks the
+  user once for both commit messages and the notes, pushes `main` and the tag, waits for the Release Build, publishes
+  the draft once it has every file and the signed manifest, and announces it in `latest.json`. Only the user starts it
+  (`disable-model-invocation`). `LeafReleaseSkillScriptsTest` (`release-manifest`) runs its scripts with a stand-in
+  for gh. `.gitignore` lets `.claude/skills/` in, as a global gitignore may hide `.claude`.
 - **Version:** `projectVersion` and `projectVersionSimplified` in `app/build.gradle.kts`, plus `APP_VERSION` and
   `APP_VERSION_CODE` in `AppConstants.kt`. The code goes up by one per release. The macOS packager needs the first
   number to be 1 or more.
-- **Steps:**
-  1. Bump the version in both files, commit and push `main`.
-  2. Tag `leaf-X.Y.Z` (it must equal `projectVersion`) and push the tag, with the push command above and
-     `refs/tags/leaf-X.Y.Z` in place of `main`.
-  3. The Release Build workflow builds everything and creates a draft release: a macOS DMG (Apple Silicon, signed ad
-     hoc), a Windows installer and portable ZIP, Linux jars (x86_64 and aarch64), Debian packages (amd64 and
-     arm64), and a `.sha256` file for each. Each build job also attests its files (`actions/attest`). Review the
-     draft, write the notes, publish.
-     - Fork-only, being built (`docs/fork/auto-update.md`): the release is signed one of two ways, and Leaf will
-       update itself from it either way. Approve the `sign` job (the run's "Review deployments", environment
-       `release-signing`): it signs `leaf-update.json` with the `LEAF_RELEASE_KEY` secret, and the `attach` job attaches
-       both to the draft. Or reject it and run `release-manifest/sign-release.sh X.Y.Z` on a computer whose key Leaf
-       trusts: it checks the draft's files against GitHub's attestations, asks for the key's passphrase and attaches
-       the manifest and its signature. The keys are set up in section 11 of that doc; until then the sign job fails,
-       and the draft is made anyway. Leaf's side is in `app/.../updates/`: `ReleaseUpdates` checks a release's
-       manifest and downloads the file for this Leaf (`releaseFileKindOf`) into `<app data>/updates/` (step 2), and
-       `MacUpdates` installs a DMG over the running app with a script that swaps the two once Leaf has quit (step 3,
-       macOS). `AppUpdater` (step 4) runs them one step at a time for the update dialog, the bottom bar's button and the
-       strip after an update, installs at a restart or a quit that the user asked for (`installAtExit`, from
-       `App.kt`'s exit), and finishes the last run's install at start. Windows and Linux update by hand until their
-       installers are built (`ByHandInstaller`).
-  4. After publishing, update `latest.json` on `main` (`appVersion`, `appCode` = the new `APP_VERSION_CODE`,
-     `downloadUrl` = the release page) and push. Installed copies then show "Update X.Y.Z available" in the bottom
-     bar, which opens the update dialog (`CheckForUpdatesDialog`, fork-only since 2026-11-27: it updates Leaf, see
-     `docs/fork/auto-update.md`, section 14). `UpdatesRepository.update` checks once for the whole app, every 5
-     minutes, and compares `appCode` only. A failed check is logged and keeps the last answer. Users can also check
-     right away (`checkNow`): "Check for updates" in the Actions list, on the Welcome page and in Settings › Updates,
-     and on macOS "Check for Updates…" in the Help menu, the only menu in Leaf's menu bar (`App.kt`, macOS only).
-     Settings › Updates also has "Download updates in the background" (`download_updates_in_background`, off), which
-     downloads a release once it's found, and still installs only when the user says so.
+- **The Release Build:** a tag `leaf-X.Y.Z`, which must equal `projectVersion`, starts it. It builds a macOS DMG (Apple
+  Silicon, signed ad hoc), a Windows installer and portable ZIP, Linux jars (x86_64 and aarch64), Debian packages
+  (amd64 and arm64), and a `.sha256` file for each, attests them (`actions/attest`), and makes a draft release.
+  - **Signing** (`docs/fork/auto-update.md`), one of two ways, and Leaf updates itself from either: the user approves
+    the `sign` job (the run's "Review deployments", environment `release-signing`), which signs `leaf-update.json`
+    with the `LEAF_RELEASE_KEY` secret, and the `attach` job attaches both to the draft. Or the user rejects it and
+    runs `release-manifest/sign-release.sh X.Y.Z` on a computer whose key Leaf trusts: it checks the draft's files
+    against GitHub's attestations, asks for the key's passphrase and attaches the manifest and its signature.
+  - **Leaf's side** (`app/.../updates/`): `ReleaseUpdates` checks a release's manifest and downloads its file,
+    `MacUpdates` installs a DMG once Leaf has quit, and `AppUpdater` runs them for the update dialog
+    (`CheckForUpdatesDialog`) and the bottom bar. Windows and Linux update by hand (`ByHandInstaller`). Details:
+    `docs/fork/auto-update.md`, sections 12 to 15.
+- **`latest.json` on `main`** (`appVersion`, `appCode` = the new `APP_VERSION_CODE`, `downloadUrl` = the release page)
+  announces a published release. `UpdatesRepository.update` reads it once for the whole app every 5 minutes, and
+  compares `appCode` only; "Check for updates" (the Actions list, the Welcome page, Settings › Updates, macOS's Help
+  menu) reads it at once (`checkNow`). Installed copies then show "Update X.Y.Z available" in the bottom bar.
 - **Test run without releasing:** Actions → Release Build → Run workflow. It only builds, and keeps the files as
   workflow artifacts for a week.
 - `leaf-0.1.0` was published by hand before the workflow existed. It's macOS only, and the app still reported

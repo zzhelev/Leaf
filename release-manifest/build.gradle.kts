@@ -16,3 +16,10 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.junit.platform.launcher)
 }
+
+// The tests run the shell scripts next to this file and the leaf-release skill's, which Gradle doesn't see otherwise:
+// without these, a changed script left the tests up to date
+tasks.test {
+    inputs.files(fileTree(".") { include("*.sh") })
+    inputs.dir("../.claude/skills/leaf-release/scripts")
+}

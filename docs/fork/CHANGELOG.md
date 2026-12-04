@@ -2,6 +2,16 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## /leaf-release, a skill that releases Leaf (2026-12-04)
+
+- **Request:** the user's, who asked for each release in a session's own words.
+- **Now:** `/leaf-release [patch | minor | major | X.Y.Z]` (`.claude/skills/leaf-release/`) releases from
+  `origin/main` in a worktree of its own: it checks CI, bumps the version, writes the notes, asks once for both commit
+  messages and the notes, pushes `main` and the tag, waits for the Release Build (the user approves its sign job),
+  publishes the draft once it has every file and the signed manifest, and announces it in `latest.json`. Only the
+  user starts it. Its scripts are tested with a stand-in for gh (`LeafReleaseSkillScriptsTest`).
+- **Not yet:** a run on a real release; the first is the next one.
+
 ## Update downloads that take longer than 15 seconds (2026-12-04)
 
 - **Request:** the user's, after the update from 1.11.1 failed with a dialog full of GitHub's signed download link.

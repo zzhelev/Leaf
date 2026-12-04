@@ -21,3 +21,9 @@ rs/target/
 *.dll
 *.so
 /app/src/main/resources/leaf-askpass*
+
+# Fork-only: Leaf's Claude Code skills (.claude/skills). A global gitignore may hide .claude, so this lets the skills
+# in, and keeps the rest of .claude out: the worktrees that sessions make, local settings.
+!/.claude/
+/.claude/*
+!/.claude/skills/
