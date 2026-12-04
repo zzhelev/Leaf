@@ -3,3 +3,4 @@
 # release workflow, with the secret of its release-signing environment; a key named after a computer signs there with
 # sign-release.sh; "backup" is kept offline. Leaf and both scripts read this file. A key is added or dropped by a
 # release that a key already here signed.
+github ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFqGlO+U9WvQpNeM2XLqZVvVvFOMYy8xIxQK5EQUDcLJ leaf-release github
