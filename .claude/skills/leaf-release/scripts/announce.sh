@@ -4,8 +4,9 @@
 
 # Writes latest.json in a checkout for the published release leaf-<version>: announce.sh <checkout> <version>
 #
-# Installed copies of Leaf read latest.json on main every five minutes, and offer the release it names. So it names
-# only a release that is published, and whose version the checkout's AppConstants.kt has. Commits nothing.
+# Installed copies of Leaf read latest.json on main when they start and every 4 hours, and offer the release it
+# names. So it names only a release that is published, and whose version the checkout's AppConstants.kt has. Commits
+# nothing.
 
 set -eu
 . "$(dirname "$0")/lib.sh"

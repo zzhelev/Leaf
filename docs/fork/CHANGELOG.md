@@ -2,6 +2,14 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## Leaf checks for updates every 4 hours (2026-12-04)
+
+- **Request:** the user's: every 5 minutes is too often; when Leaf starts and every 4 hours is enough.
+- **Now:** Leaf checks `latest.json` when it starts, then every 4 hours, counting the time that the computer sleeps, and
+  30 minutes after a check that failed. Check for updates still checks at once.
+- **Not yet:** 1.11.4 and older keep checking every 5 minutes until they're updated.
+- Details: `docs/fork/auto-update.md`, section 16.
+
 ## A wider update dialog, and a download button that keeps still (2026-12-04)
 
 - **Request:** the user's, after updating to 1.11.3 from Leaf: the ready note left "tabs." alone on a line, and the

@@ -29,13 +29,22 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 private val updateJson = Json {
     this.ignoreUnknownKeys = true
 }
 
 private const val TAG = "UpdatesRepository"
+
+/** How often Leaf checks for a new release, after the check when it starts (fork-only, 2026-12-04). */
+internal val UPDATE_CHECK_INTERVAL = 4.hours
+
+/** When a check failed, as when Leaf starts before the network is up, the next one comes sooner (fork-only). */
+internal val FAILED_UPDATE_CHECK_RETRY = 30.minutes
 
 @Singleton
 class UpdatesRepository(
@@ -47,24 +56,30 @@ class UpdatesRepository(
     // The proxy for the check (fork-only): the user's git config and the environment, read for each check
     private val proxyFor: suspend (url: String) -> ProxyChoice = { ProxyChoice.Direct },
     private val proxiedClients: ProxiedHttpClients = ProxiedHttpClients(),
+    private val retryInterval: Duration = checkInterval,
+    // The system's clock, which counts the time that the computer sleeps (fork-only, see waitFor)
+    private val wallClock: () -> Long = System::currentTimeMillis,
+    private val clockLookInterval: Duration = 1.minutes,
 ) {
     @Inject
     constructor(httpClient: HttpClient, proxySettings: ProxySettings, proxiedClients: ProxiedHttpClients) : this(
         httpClient = httpClient,
         versionCheckUrl = AppConstants.VERSION_CHECK_URL,
         currentVersionCode = AppConstants.APP_VERSION_CODE,
-        checkInterval = 5.minutes,
+        checkInterval = UPDATE_CHECK_INTERVAL,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         proxyFor = proxySettings::forRequestWithoutRepository,
         proxiedClients = proxiedClients,
+        retryInterval = FAILED_UPDATE_CHECK_RETRY,
     )
 
     private val foundByHand = MutableSharedFlow<Update>(replay = 1)
 
     /**
      * The latest release when it is newer than this build. One check for the whole app, which every tab shows: it
-     * starts when the first tab looks at it and repeats every [checkInterval]. An update that [checkNow] finds shows
-     * here too. A failed check is logged and keeps the last answer.
+     * starts when the first tab looks at it, as Leaf starts, and repeats every [checkInterval], or [retryInterval]
+     * after a check that failed. An update that [checkNow] finds shows here too. A failed check is logged and keeps
+     * the last answer.
      */
     val update: StateFlow<Update?> = merge(
         flow {
@@ -75,7 +90,7 @@ class UpdatesRepository(
                     emit(check.update)
                 }
 
-                delay(checkInterval)
+                waitFor(if (check is UpdateCheck.Failed) minOf(retryInterval, checkInterval) else checkInterval)
             }
         },
         foundByHand,
@@ -90,6 +105,26 @@ class UpdatesRepository(
         }
 
         return check
+    }
+
+    /**
+     * Waits until [interval] has passed on the system's clock or while Leaf ran, whichever comes first. A delay alone
+     * may not count the time that the computer sleeps, so a Mac that slept through the night would check hours after
+     * it woke up. The system's clock counts that time, but can be set back, which the time that Leaf ran makes up for.
+     */
+    private suspend fun waitFor(interval: Duration) {
+        val ran = TimeSource.Monotonic.markNow()
+        val startedAt = wallClock()
+
+        while (true) {
+            val left = minOf(interval - ran.elapsedNow(), interval - (wallClock() - startedAt).milliseconds)
+
+            if (left <= Duration.ZERO) {
+                return
+            }
+
+            delay(minOf(left, clockLookInterval))
+        }
     }
 
     private suspend fun check(): UpdateCheck {

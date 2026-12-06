@@ -31,10 +31,12 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val CURRENT_VERSION_CODE = 28
@@ -146,6 +148,64 @@ class UpdatesRepositoryTest {
         withTimeout(5.seconds) {
             repository.update.first { it == update(CURRENT_VERSION_CODE + 2) }
         }
+    }
+
+    @Test
+    fun `Leaf checks when it starts, then every 4 hours, and again after 30 minutes when a check failed`() {
+        assertEquals(4.hours, UPDATE_CHECK_INTERVAL)
+        assertEquals(30.minutes, FAILED_UPDATE_CHECK_RETRY)
+    }
+
+    @Test
+    fun `a check that failed is tried again sooner`(): Unit = runBlocking {
+        answers = listOf(
+            Answer.Drop,
+            Answer.Respond(500, "Internal Server Error"),
+            release(appCode = CURRENT_VERSION_CODE + 1),
+        )
+        val repository = repository(checkInterval = 1.hours, retryInterval = 20.milliseconds)
+
+        assertEquals(update(CURRENT_VERSION_CODE + 1), awaitUpdate(repository))
+        delay(300.milliseconds)
+
+        // The check that found it waits the whole interval
+        assertEquals(3, requests.get())
+    }
+
+    @Test
+    fun `the time that the computer sleeps counts towards the next check`(): Unit = runBlocking {
+        answers = listOf(release(appCode = CURRENT_VERSION_CODE))
+        // The system's clock, which goes on while Leaf's own time stands still, as while a Mac sleeps
+        val clock = AtomicLong(1_000_000)
+        val repository = repository(
+            checkInterval = 1.hours,
+            wallClock = clock::get,
+            clockLookInterval = 10.milliseconds,
+        )
+        scope.launch { repository.update.collect {} }
+        awaitRequests(1)
+        clock.addAndGet(1.hours.inWholeMilliseconds - 1)
+        delay(300.milliseconds)
+
+        assertEquals(1, requests.get())
+
+        clock.addAndGet(1)
+        awaitRequests(2)
+        delay(300.milliseconds)
+
+        // The interval starts again from that check
+        assertEquals(2, requests.get())
+    }
+
+    @Test
+    fun `a system clock that is set back doesn't hold the checks back`(): Unit = runBlocking {
+        answers = listOf(release(appCode = CURRENT_VERSION_CODE))
+        val clock = AtomicLong(1_000_000_000)
+        // An hour back each time it's read
+        val repository = repository(checkInterval = 100.milliseconds, wallClock = { clock.addAndGet(-3_600_000) })
+        scope.launch { repository.update.collect {} }
+
+        awaitRequests(3)
     }
 
     @Test
@@ -310,6 +370,9 @@ class UpdatesRepositoryTest {
         checkInterval: Duration = 20.milliseconds,
         versionCheckUrl: String = this.versionCheckUrl,
         proxyFor: suspend (String) -> ProxyChoice = { ProxyChoice.Direct },
+        retryInterval: Duration = checkInterval,
+        wallClock: () -> Long = System::currentTimeMillis,
+        clockLookInterval: Duration = 1.minutes,
     ) = UpdatesRepository(
         httpClient = httpClient,
         versionCheckUrl = versionCheckUrl,
@@ -317,6 +380,9 @@ class UpdatesRepositoryTest {
         checkInterval = checkInterval,
         scope = scope,
         proxyFor = proxyFor,
+        retryInterval = retryInterval,
+        wallClock = wallClock,
+        clockLookInterval = clockLookInterval,
     )
 
     /** A failed check's reason; its details, for a bug report, have Leaf's version and system in them. */

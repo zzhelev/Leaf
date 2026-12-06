@@ -11,7 +11,8 @@ Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/ma
 
 ## Summary
 
-- **Today:** Leaf finds a new release on its own, every 5 minutes, and its "Update 1.10.0 available" button opens the
+- **Today:** Leaf finds a new release on its own, every 5 minutes (when it starts and every 4 hours since 2026-12-04,
+  section 16), and its "Update 1.10.0 available" button opens the
   release page. The user downloads the file and installs it by hand. On macOS they also run `sudo xattr` to clear the
   quarantine flag.
 - **Proposed:** "Update" in Leaf downloads the file for the system that Leaf runs on, checks it, and puts it in place when
@@ -32,7 +33,8 @@ Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/ma
 
 ## 1. What Leaf has today
 
-- **The check** (`A/updates/UpdatesRepository.kt`): reads `latest.json` from `main` every 5 minutes, and compares
+- **The check** (`A/updates/UpdatesRepository.kt`): reads `latest.json` from `main` every 5 minutes (when Leaf starts
+  and every 4 hours since 2026-12-04, section 16), and compares
   `appCode` with `AppConstants.APP_VERSION_CODE`. It goes through the proxy rules that git-lfs would use. A newer release
   shows as the bottom bar's "Update 1.10.0 available" (`A/ui/components/BottomInfoBar.kt`), and in
   `CheckForUpdatesDialog`, whose Download opens the release page (`latest.json`'s `downloadUrl`).
@@ -706,3 +708,21 @@ as the dialog's error.
   `HttpClientsTest` (both direct clients have the plugin), `RequestFailuresTest` (each message, Ktor's own and OkHttp's;
   the details, queries left out, causes), `UpdatesRepositoryTest` (a check's details), `UpdateDialogTest` (Show details,
   Hide details, Copy onto the clipboard, a failed check's; a PNG of it open with `LEAF_RENDER_DIR`).
+
+## 16. How often Leaf checks (2026-12-04)
+
+- **Request:** the user's: every 5 minutes is too often for such software; when Leaf starts and every 4 hours is
+  enough.
+- **Now** (`UpdatesRepository`): a check when Leaf starts (when the first tab looks at the update, as before), then one
+  every 4 hours (`UPDATE_CHECK_INTERVAL`). A check that fails, as at a start before the network is up, is tried again
+  after 30 minutes (`FAILED_UPDATE_CHECK_RETRY`), until one gets an answer. "Check for updates" checks at once, as
+  before, and doesn't move the next check.
+- **Time asleep counts** (`waitFor`): the 4 hours pass on the system's clock or while Leaf runs, whichever comes first,
+  looked at once a minute. A delay alone may not count the time that the computer sleeps, so a Leaf left open overnight
+  would check hours after the Mac wakes up. The time that Leaf runs makes up for a system clock that is set back.
+- **Releases:** an installed Leaf shows a new release at its next check, up to 4 hours after `latest.json` names it, or
+  at once with Check for updates. 1.11.4 and older check every 5 minutes until they're updated. `/leaf-release` says
+  so.
+- **Tests:** `UpdatesRepositoryTest`: the intervals, a failed check tried again sooner while the one that finds the
+  update waits the whole interval, the system's clock moving on as while the computer sleeps, and one that is set back.
+  3 mutations (no system clock, no time that Leaf ran, no retry) were each caught by a named test.

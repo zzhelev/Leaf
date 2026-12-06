@@ -138,7 +138,8 @@ git -C <worktree> push origin HEAD:main
 
 `announce.sh` writes `latest.json` only for a published release. When the push is refused because `main` moved,
 `git -C <worktree> pull --rebase origin main` moves this one commit onto it; push again. Installed copies of Leaf find
-the release within five minutes.
+the release at their next check: when they start and every 4 hours (every five minutes up to 1.11.4), or at once with
+Check for updates.
 
 ## 8. Finish
 
@@ -147,4 +148,5 @@ the release within five minutes.
 - If the main checkout is on `main`, `git -C <main checkout> merge --ff-only origin/main` brings it up to date. When
   that fails, as with changes of another session in the way, leave it and say so.
 - Tell the user: the release's link, that `latest.json` announces it, and that "Update <version> available" shows in
-  an installed Leaf within five minutes, where Update tries the updater on a real release.
+  an installed Leaf at its next check, or at once with Check for updates (in the Actions list, the Welcome page,
+  Settings › Updates or the Help menu), where Update tries the updater on a real release.

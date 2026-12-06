@@ -109,11 +109,13 @@ The fork ships as **Leaf**, and its code, build and storage use Leaf's own names
   - **Leaf's side** (`app/.../updates/`): `ReleaseUpdates` checks a release's manifest and downloads its file,
     `MacUpdates` installs a DMG once Leaf has quit, and `AppUpdater` runs them for the update dialog
     (`CheckForUpdatesDialog`) and the bottom bar. Windows and Linux update by hand (`ByHandInstaller`). Details:
-    `docs/fork/auto-update.md`, sections 12 to 15.
+    `docs/fork/auto-update.md`, sections 12 to 16.
 - **`latest.json` on `main`** (`appVersion`, `appCode` = the new `APP_VERSION_CODE`, `downloadUrl` = the release page)
-  announces a published release. `UpdatesRepository.update` reads it once for the whole app every 5 minutes, and
-  compares `appCode` only; "Check for updates" (the Actions list, the Welcome page, Settings › Updates, macOS's Help
-  menu) reads it at once (`checkNow`). Installed copies then show "Update X.Y.Z available" in the bottom bar.
+  announces a published release. `UpdatesRepository.update` reads it once for the whole app when Leaf starts, then
+  every 4 hours, counting the time that the computer sleeps, and 30 minutes after a check that failed (since
+  2026-12-04; every 5 minutes before, which 1.11.4 and older still do). It compares `appCode` only; "Check for updates"
+  (the Actions list, the Welcome page, Settings › Updates, macOS's Help menu) reads it at once (`checkNow`). Installed
+  copies then show "Update X.Y.Z available" in the bottom bar.
 - **Test run without releasing:** Actions → Release Build → Run workflow. It only builds, and keeps the files as
   workflow artifacts for a week.
 - `leaf-0.1.0` was published by hand before the workflow existed. It's macOS only, and the app still reported
