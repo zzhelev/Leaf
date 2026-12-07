@@ -131,6 +131,36 @@ class UpdateDialogTest {
     }
 
     @Test
+    fun `an update after Windows' permission says that Windows asks, now or once Leaf's window has closed`(): Unit =
+        runBlocking(Dispatchers.Swing) {
+            DialogScene(updating(UpdateProgress.Ready(RELEASE, asksPermission = true))).use { dialog ->
+                assertEquals(
+                    listOf(
+                        "Update Leaf",
+                        "Leaf 1.11.0 is ready.",
+                        "Leaf closes, Windows asks you to allow the installer, and Leaf opens again on 1.11.0, with the same tabs.",
+                        "When Leaf quits",
+                        "Restart now",
+                    ),
+                    dialog.texts(),
+                )
+            }
+
+            DialogScene(updating(UpdateProgress.Ready(RELEASE, atQuit = true, asksPermission = true))).use { dialog ->
+                assertEquals(
+                    listOf(
+                        "Update Leaf",
+                        "Leaf 1.11.0 is ready.",
+                        "Leaf 1.11.0 installs when Leaf quits. Windows asks you to allow the installer once Leaf's window has closed.",
+                        "Close",
+                        "Restart now",
+                    ),
+                    dialog.texts(),
+                )
+            }
+        }
+
+    @Test
     fun `an update that installs when Leaf quits says so, and can still restart now`(): Unit =
         runBlocking(Dispatchers.Swing) {
             DialogScene(updating(UpdateProgress.Ready(RELEASE, atQuit = true))).use { dialog ->
@@ -411,6 +441,8 @@ class UpdateDialogTest {
             "ready" to updating(UpdateProgress.Ready(RELEASE)),
             "ready-at-quit" to updating(UpdateProgress.Ready(RELEASE, atQuit = true)),
             "ready-installs-now" to updating(UpdateProgress.Ready(RELEASE, installsNow = true)),
+            "ready-asks-permission" to updating(UpdateProgress.Ready(RELEASE, asksPermission = true)),
+            "ready-at-quit-asks-permission" to updating(UpdateProgress.Ready(RELEASE, atQuit = true, asksPermission = true)),
             "installing" to updating(UpdateProgress.Installing(RELEASE)),
             "installed" to updating(UpdateProgress.Installed(RELEASE)),
             "by-command" to updating(

@@ -138,6 +138,20 @@ class WindowsUpdatesTest {
         assertNull(WindowsInstaller(windowsUpdates(), WindowsInstallKind.SETUP, folder = { leafFolder }).whyByHand())
     }
 
+    @Test
+    fun `the installer installs after Windows' permission, and the portable copy as macOS does`() {
+        val prepared = PreparedInstall(leafFolder, File(updates, "setup.exe"))
+
+        assertEquals(
+            InstallWay.AtRestartAfterPermission,
+            WindowsInstaller(windowsUpdates(), WindowsInstallKind.SETUP, folder = { leafFolder }).wayOf(prepared),
+        )
+        assertEquals(
+            InstallWay.AtRestart,
+            WindowsInstaller(windowsUpdates(), WindowsInstallKind.PORTABLE, folder = { leafFolder }).wayOf(prepared),
+        )
+    }
+
     // The ZIP's entries
 
     @Test

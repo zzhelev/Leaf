@@ -131,7 +131,6 @@ class AppUpdaterTest {
             readOnly.prepare(File("Leaf-1.11.0-macos-arm64.dmg"), "1.11.0"),
         )
         assertNull(MacInstaller(updates, bundle = { File("/Applications/Leaf.app") }, canWrite = { true }).whyByHand())
-        assertEquals("Leaf can't install an update itself on Windows yet.", ByHandInstaller("Windows").whyByHand())
     }
 
     @Test
@@ -244,6 +243,20 @@ class AppUpdaterTest {
 
         assertEquals(listOf(Started(installer.preparedInstall, "1.10.0", "1.11.0", reopen = false)), installer.started)
     }
+
+    @Test
+    fun `an update after Windows' permission says so when ready, and still installs at a restart or the next quit`(): Unit =
+        runBlocking {
+            installer.way = InstallWay.AtRestartAfterPermission
+            val updater = ready()
+            assertEquals(UpdateProgress.Ready(RELEASE, asksPermission = true), updater.progress.value)
+
+            updater.installAtQuit()
+            assertEquals(UpdateProgress.Ready(RELEASE, atQuit = true, asksPermission = true), updater.progress.value)
+            assertTrue(updater.installAtExit())
+
+            assertEquals(listOf(Started(installer.preparedInstall, "1.10.0", "1.11.0", reopen = false)), installer.started)
+        }
 
     @Test
     fun `Restart now asks the app to quit, which installs and starts the new Leaf, unless the user stayed`(): Unit =

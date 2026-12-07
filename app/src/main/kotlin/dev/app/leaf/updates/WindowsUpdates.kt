@@ -11,8 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
-import org.eclipse.jgit.util.FileUtils
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -152,9 +150,9 @@ class WindowsUpdates(
     // An installer's SHA-256 when it was prepared, right after its download checked it, for the helper to check again
     private val setupHashes = ConcurrentHashMap<String, String>()
 
-    private val record get() = File(updatesFolder(), INSTALL_RECORD)
-    private val outcome get() = File(updatesFolder(), INSTALL_OUTCOME)
-    private val log get() = File(updatesFolder(), INSTALL_LOG)
+    private val record get() = File(updatesFolder(), InstallFiles.RECORD)
+    private val outcome get() = File(updatesFolder(), InstallFiles.OUTCOME)
+    private val log get() = File(updatesFolder(), InstallFiles.LOG)
 
     /**
      * Makes [file] ready to install over [folder] as [version]: the installer stays where it was downloaded; the
@@ -191,7 +189,7 @@ class WindowsUpdates(
         var isReady = false
 
         try {
-            delete(unpacked)
+            deleteInstallFile(unpacked)
 
             try {
                 unpackZip(zip, unpacked)
@@ -220,7 +218,7 @@ class WindowsUpdates(
 
             return InstallPreparation.Ready(PreparedInstall(folder, unpacked))
         } finally {
-            if (!isReady) delete(unpacked)
+            if (!isReady) deleteInstallFile(unpacked)
         }
     }
 
@@ -308,10 +306,10 @@ class WindowsUpdates(
         }
 
         // What an earlier install left would stop the renames
-        install.old?.let { delete(File(it)) }
-        install.failed?.let { delete(File(it)) }
+        install.old?.let { deleteInstallFile(File(it)) }
+        install.failed?.let { deleteInstallFile(File(it)) }
 
-        record.writeText(json.encodeToString(WindowsInstallRecord.serializer(), install))
+        record.writeText(installJson.encodeToString(WindowsInstallRecord.serializer(), install))
         outcome.delete()
         val script = writeHelper(updates)
         log.writeText("")
@@ -375,25 +373,23 @@ class WindowsUpdates(
         when (version) {
             install.to -> {
                 when (install.kind) {
-                    WindowsInstallKind.SETUP.key -> delete(File(install.prepared))
+                    WindowsInstallKind.SETUP.key -> deleteInstallFile(File(install.prepared))
                     else -> {
-                        install.old?.let { delete(File(it)) }
-                        install.failed?.let { delete(File(it)) }
+                        install.old?.let { deleteInstallFile(File(it)) }
+                        install.failed?.let { deleteInstallFile(File(it)) }
                     }
                 }
-                writeOutcome(InstallOutcome(install.from, install.to, isUpdated = true))
+                writeInstallOutcome(updatesFolder(), InstallOutcome(install.from, install.to, isUpdated = true))
                 printLog(TAG, "Updated from Leaf ${install.from} to ${install.to}")
             }
 
             install.from -> {
                 if (install.kind == WindowsInstallKind.PORTABLE.key) {
-                    delete(File(install.prepared))
-                    install.failed?.let { delete(File(it)) }
+                    deleteInstallFile(File(install.prepared))
+                    install.failed?.let { deleteInstallFile(File(it)) }
                 }
-                val reason = log.takeIf { it.isFile }?.readLines()
-                    ?.lastOrNull { it.contains("failed: ") }?.substringAfter("failed: ")
-                    ?: "Leaf ${install.to} wasn't installed."
-                writeOutcome(InstallOutcome(install.from, install.to, isUpdated = false, reason = reason))
+                val reason = failureInInstallLog(updatesFolder()) ?: "Leaf ${install.to} wasn't installed."
+                writeInstallOutcome(updatesFolder(), InstallOutcome(install.from, install.to, isUpdated = false, reason = reason))
                 printError(TAG, "Updating to Leaf ${install.to} failed: $reason")
             }
 
@@ -404,23 +400,12 @@ class WindowsUpdates(
     }
 
     /** What the last install came to, once: the next call has none. */
-    fun takeOutcome(): InstallOutcome? {
-        val file = outcome
-        val read = try {
-            if (file.isFile) json.decodeFromString(InstallOutcome.serializer(), file.readText()) else null
-        } catch (e: SerializationException) {
-            null
-        }
-
-        file.delete()
-
-        return read
-    }
+    fun takeOutcome(): InstallOutcome? = takeInstallOutcome(updatesFolder())
 
     /** Deletes a prepared update that won't be installed: the installer, or the unpacked folder. */
     fun discard(prepared: PreparedInstall) {
         setupHashes.remove(prepared.copy.path)
-        delete(prepared.copy)
+        deleteInstallFile(prepared.copy)
     }
 
     private fun helperCommand(script: File): List<String> = powershell + listOf(
@@ -436,15 +421,11 @@ class WindowsUpdates(
     }
 
     private fun readRecord(): WindowsInstallRecord? = try {
-        record.takeIf { it.isFile }?.let { json.decodeFromString(WindowsInstallRecord.serializer(), it.readText()) }
+        record.takeIf { it.isFile }?.let { installJson.decodeFromString(WindowsInstallRecord.serializer(), it.readText()) }
     } catch (e: SerializationException) {
         printError(TAG, "Can't read ${record.path}: $e")
         record.delete()
         null
-    }
-
-    private fun writeOutcome(value: InstallOutcome) {
-        outcome.writeText(json.encodeToString(InstallOutcome.serializer(), value))
     }
 
     private fun refused(reason: String): InstallPreparation.Refused {
@@ -454,9 +435,6 @@ class WindowsUpdates(
     }
 
     companion object {
-        const val INSTALL_RECORD = "install.json"
-        const val INSTALL_OUTCOME = "install-outcome.json"
-        const val INSTALL_LOG = "install.log"
         const val HELPER_SCRIPT = "install-windows.ps1"
 
         /** What PowerShell itself prints, such as a script it refuses to run. */
@@ -518,8 +496,6 @@ internal fun windowsPowerShell(): String {
     return if (powershell.isFile) powershell.path else "powershell.exe"
 }
 
-private val json = Json { ignoreUnknownKeys = true }
-
 private fun sha256Of(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
 
@@ -538,9 +514,3 @@ private fun sha256Of(file: File): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-/** Deletes [file], a folder with what's in it, without following links. */
-private fun delete(file: File) {
-    if (file.exists() || Files.isSymbolicLink(file.toPath())) {
-        FileUtils.delete(file, FileUtils.RECURSIVE or FileUtils.SKIP_MISSING or FileUtils.IGNORE_ERRORS)
-    }
-}

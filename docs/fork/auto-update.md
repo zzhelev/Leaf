@@ -5,7 +5,7 @@
 | Question | Can Leaf update itself in a click, without making GitHub the only thing that decides what gets installed? What does the user see on each system? |
 | Verified against | `main` at `ec73cdbb`; Leaf 1.10.0 installed in `/Applications`; the files of release `leaf-1.10.0` |
 | Date | 2026-11-22, and 2026-11-26 for where the key lives |
-| Status | Decided with the user on 2026-11-22: the recommended answer to each of D1 to D10, and D11. On 2026-11-26 the user moved the signing key to GitHub (D12), and kept signing on a computer as the other way (D13, section 9). Step 0 done (section 10), step 1 built, but for the keys and the environment, which the user sets up (section 11), step 2 built on 2026-11-27 (section 12): Leaf checks and downloads, step 3's macOS part the same day (section 13), and step 4, the UI, the same day too, option A of the mockups (section 14); Linux's jar and `.deb` on 2026-12-07 (section 17); Windows updates by hand until its installers are built |
+| Status | Decided with the user on 2026-11-22: the recommended answer to each of D1 to D10, and D11. On 2026-11-26 the user moved the signing key to GitHub (D12), and kept signing on a computer as the other way (D13, section 9). Step 0 done (section 10), step 1 built, but for the keys and the environment, which the user sets up (section 11), step 2 built on 2026-11-27 (section 12): Leaf checks and downloads, step 3's macOS part the same day (section 13), and step 4, the UI, the same day too, option A of the mockups (section 14); Linux's jar and `.deb` on 2026-12-07 (section 17), and Windows' installer and portable ZIP the same day, not run on Windows yet (section 18) |
 
 Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/main/kotlin/dev/app/leaf/domain/`.
 
@@ -30,7 +30,8 @@ Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/ma
 - **Step 0** (section 10): macOS 27 lets an app signed as Leaf is replace itself, in `/Applications` too, without a
   prompt, and the files that it downloads get no quarantine flag.
 - **Linux** updates itself since 2026-12-07 (section 17).
-- **Open:** Windows, which hasn't been run on a real machine yet.
+- **Open:** Windows, built on 2026-12-07 (section 18), which hasn't run on Windows yet: a workflow on GitHub's Windows
+  runner, then a real machine.
 
 ## 1. What Leaf has today
 
@@ -342,7 +343,8 @@ update themselves.
    end with a test build, D9), then the jar and the `.deb` in the Linux container used for the window frame, then
    Windows: the portable ZIP and the installer on GitHub's Windows runner (install the previous release silently, update
    it, check the version), and on a real Windows machine for the UAC prompt and SmartScreen. macOS built on 2026-11-27,
-   but for the end to end run (section 13); the Linux jar and `.deb` on 2026-12-07, with D9's test build (section 17).
+   but for the end to end run (section 13); the Linux jar and `.deb` on 2026-12-07, with D9's test build (section 17);
+   Windows the same day, not run on Windows yet (section 18).
 4. **The UI:** mockups of the dialog, the bottom bar and the strip; the user picks; then build it, with the quit and the
    setting. Built on 2026-11-27, option A (section 14).
 5. **Docs:** `CLAUDE.md` (Releases, and a section of its own), the README's Download/Install, `docs/fork/CHANGELOG.md`.
@@ -628,7 +630,8 @@ mockup. Built on `feature/auto-update`.
 - **Installers** (`A/updates/UpdateInstaller.kt`): `MacInstaller` wraps step 3's `MacUpdates`, and says why Leaf can't
   install (`macInstallPlace`), which turns a release that checks out into `ByHand`. Windows has `ByHandInstaller`
   until step 3 builds its installers: "Leaf can't install an update itself on Windows yet.", and the dialog offers the
-  release page, as before. Linux had it too, until section 17. `ReleaseUpdates` is behind `UpdateReleases`, for the tests.
+  release page, as before. Linux had it too, until section 17, and Windows until section 18. `ReleaseUpdates` is behind
+  `UpdateReleases`, for the tests.
 - **Restart and quit:** Restart now asks the app to quit (`restartRequests`), as any quit, so the quit dialog asks first
   about a conflict resolver's unsaved work; Cancel there clears the request (`restartCancelled`). The app's exit
   (`App.kt`'s `quitNow`) calls `installAtExit`, which starts the install only when the user asked: a restart
@@ -852,10 +855,10 @@ GitHub's Windows runner, which hasn't run yet; the administrator prompt needs a 
   with why ("Leaf can't write to C:\Program Files.").
 - **PowerShell may run the helper** (`whyHelperCantRun`): asked once per run, when Leaf first checks a release, by
   running the helper with `LEAF_UPDATE_CHECK=1`. A policy that stops scripts sends the update to the release page before
-  anything is downloaded ("Windows PowerShell, which installs the update, can't run scripts on this computer.", 6b of the
-  mockups, chosen by the user over failing after the download). The helper runs with Windows PowerShell 5.1, from
-  `%SystemRoot%\System32\WindowsPowerShell\v1.0`, which every Windows 10 and 11 has, `-ExecutionPolicy Bypass -File`, its
-  instructions in `LEAF_UPDATE_*` variables rather than arguments. It must stay ASCII (a test checks), as Windows
+  anything is downloaded ("Windows PowerShell, which installs the update, can't run scripts on this computer.", 6b of
+  the mockups, chosen by the user over failing after the download). The helper runs with Windows PowerShell 5.1, from
+  `%SystemRoot%\System32\WindowsPowerShell\v1.0`, which every Windows 10 and 11 has, `-ExecutionPolicy Bypass -File`,
+  its instructions in `LEAF_UPDATE_*` variables rather than arguments. It must stay ASCII (a test checks), as Windows
   PowerShell reads a script without a byte order mark in the system's code page.
 - **Preparing** (`WindowsUpdates.prepare`): the installer must start with `MZ`, and its SHA-256 is noted. The portable
   ZIP is unpacked next to the folder as `<folder>.update-<version>` (entries with `\` too, as Windows PowerShell's
@@ -863,12 +866,12 @@ GitHub's Windows runner, which hasn't run yet; the administrator prompt needs a 
   and must have `Leaf.exe` and the version in `app\Leaf.cfg`, where jpackage writes
   `java-options=-Djpackage.app-version=<version>`. Then the ZIP is deleted.
 - **Installing** (`WindowsUpdates.startInstall`): writes `install.json` and the helper into the updates folder, and
-  starts it in that folder, never in Leaf's, its output in `install-windows.out`. The helper, each step in `install.log`:
+  starts it in that folder, never in Leaf's, its output in `install-windows.out`. The helper, each step in its log:
   1. waits for Leaf to quit: its process, and every `Leaf.exe` that runs from the folder, as jpackage's launcher runs a
      second copy of itself, which runs Java, and waits for it. 2 minutes; then "Leaf 1.10.0 didn't quit.", or "Another
      Leaf from <folder> is still open." (which starts the old Leaf, to say so);
   2. installer: opens it so that nothing can write to it (`FileShare.Read`), checks its SHA-256 against the one noted
-     when it was prepared, runs it (`ShellExecute`, so that Windows asks for permission if it must), waits, and checks the
+     when it was prepared, runs it (`ShellExecute`, so that Windows asks for permission if it must), waits, checks the
      version in `app\Leaf.cfg`. Exit code 2 is a declined prompt (below); any other failure says its exit code;
   3. portable: renames the folder aside and the new one into its place, each tried again for 30 seconds while a file is
      in use; a rename that fails puts back what moved, and starts the old Leaf. Then, as on macOS, it waits for the new
@@ -877,15 +880,18 @@ GitHub's Windows runner, which hasn't run yet; the administrator prompt needs a 
      without the `LEAF_UPDATE_*` variables.
 - **The next start** (`WindowsUpdates.finishAtStart`), for the copy in the same folder only: the new version deletes the
   installer, or the old folder, and records that it was updated; the old one, back, deletes the unpacked or failed
-  folder, keeps the installer (Try again's download finds it complete, checks its SHA-256 and doesn't download it again),
+  folder, keeps the installer (Try again's download finds it complete, checks its SHA-256, doesn't download it again),
   and takes the reason from the log. `InstallOutcome` as on macOS.
 - **The dialog** (mockups of 2026-12-07, chosen by the user): the installer's ready note "Leaf closes, Windows asks you
   to allow the installer, and Leaf opens again on 1.11.5, with the same tabs." (1a), and at When Leaf quits "Leaf 1.11.5
-  installs when Leaf quits. Windows asks you to allow the installer once Leaf's window has closed." (2). **Not built
-  yet:** they need the per-installer way that the Linux work adds (`InstallWay`), so they follow once that is on `main`.
-  Until then the installer's dialog shows the macOS note. The portable ZIP keeps today's note. The reasons, as drawn: "Windows wasn't
-  given permission to install Leaf 1.11.5.", "Leaf couldn't move <folder> aside, as a file in it is in use.", "Leaf
-  can't write to <folder>.".
+  installs when Leaf quits. Windows asks you to allow the installer once Leaf's window has closed." (2). The installer's
+  way is `InstallWay.AtRestartAfterPermission` (`WindowsInstaller.wayOf`), which the updater carries into
+  `UpdateProgress.Ready` as `asksPermission`, and which installs as `AtRestart` does. The portable ZIP keeps today's
+  note. The reasons, as drawn: "Windows wasn't given permission to install Leaf 1.11.5.", "Leaf couldn't move <folder>
+  aside, as a file in it is in use.", "Leaf can't write to <folder>.".
+- **Shared with macOS and Linux** (`InstallFiles.kt`): the outcome, the log's reason and deleting without following
+  links. Not `runCommand`, which sends `/dev/null` to a program's input, and the helper's check needs its output in a
+  file, so that a PowerShell that doesn't end can't keep Leaf waiting.
 
 **What the sources settled** (read on 2026-12-07; none of it run):
 
@@ -895,22 +901,23 @@ GitHub's Windows runner, which hasn't run yet; the administrator prompt needs a 
 - **No console window**: the JDK starts a child with `CREATE_NO_WINDOW` when its standard streams are redirected
   (`ProcessImpl_md.c`), which Leaf does, and the helper runs with `-WindowStyle Hidden` as well.
 - **The installer elevates itself and passes on its exit code**: Inno Setup's `RespawnSetupElevated` starts an elevated
-  copy with `ShellExecuteEx` and the `runas` verb, waits for it, and exits with its code; a declined prompt makes it exit
+  copy with `ShellExecuteEx` and the `runas` verb, waits for it and exits with its code; a declined prompt makes it exit
   with 2 (`ecCancelledBeforeInstall`), which a silent install gives for nothing else. So the helper needn't run as
   administrator, and starts Leaf as the user without `runasoriginaluser` (D7).
 - **`/NOCLOSEAPPLICATIONS`**: a silent install otherwise closes the programs that hold its files and restarts them, as
   administrator. The helper waits for every Leaf from the folder first, so it has none to close; the flag keeps a Leaf
   that started meanwhile from being restarted elevated.
 
-**Tests:** `WindowsUpdatesTest` (30: 20 on any system, the 10 others on Windows only) and `WindowsInnoSetupTest` (1,
+**Tests:** `WindowsUpdatesTest` (31: 21 on any system, the 10 others on Windows only) and `WindowsInnoSetupTest` (1,
 Windows and the workflow only). On any system: the folder, the kind, the version, where an update can go, the write
 check, the helper check once per run, the ZIP's entries, preparing each kind, what the helper is told, the next start's
-records. On Windows, with a `Leaf.exe` that Windows PowerShell compiles (`Add-Type`), a `.cmd` file standing in for the
-installer and one noting where Leaf starts: each kind updated, When Leaf quits, a new Leaf that doesn't start, a file
-held open within the wait and past it, a Leaf that doesn't quit, a declined prompt, an installer that fails or
-installs another version, an installer changed after it was checked, the installer's arguments. `WindowsInnoSetupTest`
-installs 1.0.0 of a stand-in Leaf, built with `leaf.iss` as it is, into a folder of its own, then updates it with
-1.0.1 through the helper. 8 mutations of the code that runs on any system were each caught by a named test.
+records, each kind's way. On Windows, with a `Leaf.exe` that Windows PowerShell compiles (`Add-Type`), a `.cmd` file
+standing in for the installer and one noting where Leaf starts: each kind updated, When Leaf quits, a new Leaf that
+doesn't start, a file held open within the wait and past it, a Leaf that doesn't quit, a declined prompt, an installer
+that fails or installs another version, an installer changed after it was checked, the installer's arguments.
+`WindowsInnoSetupTest` installs 1.0.0 of a stand-in Leaf, built with `leaf.iss` as it is, into a folder of its own, then
+updates it with 1.0.1 through the helper. 8 mutations of the code that runs on any system were each caught by a named
+test, and 4 more of the way and the dialog's notes.
 
 **The workflow** (`.github/workflows/windows-updates.yml`, "Windows updates", chosen by the user over a VM or a
 friend's PC): on `windows-latest`, by hand and on changes to the update code, the helper, its tests or `leaf.iss`. It
@@ -922,7 +929,7 @@ builds the two stand-in installers with Inno Setup, then runs `:app:test` for th
   and `unins000.exe` next to it; that the runner installs into a folder without a prompt; that a file open in Java
   (`FileInputStream`, which doesn't share delete) stops a folder's rename; Inno Setup's "Installation process
   succeeded." in its log;
-- on a real PC: the prompt's wording, Yes, and No bringing the old Leaf back with Try again; whether the new Leaf's window
+- on a real PC: the prompt's wording, Yes, and No bringing the old Leaf back with Try again; whether the new window
   comes to the front (the helper isn't the foreground program); SmartScreen and Defender with a downloaded installer and
   a freshly unpacked folder; a portable copy in Downloads, in Program Files (by hand) and on another drive; a company PC
   whose policy stops scripts; the roaming `%APPDATA%\leaf\updates`, where the installer waits.

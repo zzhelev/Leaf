@@ -26,6 +26,12 @@ class WindowsInstaller(
             is WindowsInstallPlace.Updatable -> updates.prepare(place.kind, file, place.folder, version)
         }
 
+    /** The installer writes to Program Files, so Windows asks for permission; the portable folder is Leaf's own. */
+    override fun wayOf(prepared: PreparedInstall): InstallWay = when (kind) {
+        WindowsInstallKind.SETUP -> InstallWay.AtRestartAfterPermission
+        else -> InstallWay.AtRestart
+    }
+
     override fun startInstall(prepared: PreparedInstall, from: String, to: String, reopen: Boolean) {
         val kind = kind ?: return
         updates.startInstall(kind, prepared.target, prepared.copy, from, to, reopen = reopen)

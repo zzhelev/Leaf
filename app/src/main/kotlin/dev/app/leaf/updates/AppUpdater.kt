@@ -48,7 +48,13 @@ sealed interface UpdateProgress {
      * Installs when Leaf restarts, or, with [atQuit], when Leaf quits. With [installsNow], it installs at once instead,
      * after the user's password, and Leaf then restarts: the Linux `.deb`.
      */
-    data class Ready(override val update: Update, val atQuit: Boolean = false, val installsNow: Boolean = false) : UpdateProgress
+    data class Ready(
+        override val update: Update,
+        val atQuit: Boolean = false,
+        val installsNow: Boolean = false,
+        /** Windows asks for permission at the install ([InstallWay.AtRestartAfterPermission]). */
+        val asksPermission: Boolean = false,
+    ) : UpdateProgress
 
     /** Installing while Leaf runs, the password prompt included. */
     data class Installing(override val update: Update) : UpdateProgress
@@ -359,6 +365,7 @@ class AppUpdater(
 
     private fun readyFor(update: Update, prepared: PreparedInstall): UpdateProgress = when (val way = installer.wayOf(prepared)) {
         InstallWay.AtRestart -> UpdateProgress.Ready(update)
+        InstallWay.AtRestartAfterPermission -> UpdateProgress.Ready(update, asksPermission = true)
         InstallWay.Now -> UpdateProgress.Ready(update, installsNow = true)
         is InstallWay.ByCommand -> UpdateProgress.ByCommand(update, way.command)
     }

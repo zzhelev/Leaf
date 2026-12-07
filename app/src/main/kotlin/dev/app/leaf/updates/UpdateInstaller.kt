@@ -27,8 +27,14 @@ sealed interface InstallPreparation {
 
 /** How a prepared update installs. */
 sealed interface InstallWay {
-    /** Once Leaf has quit, at a restart or the next quit: macOS and the Linux jar. */
+    /** Once Leaf has quit, at a restart or the next quit: macOS, the Linux jar and Windows' portable ZIP. */
     data object AtRestart : InstallWay
+
+    /**
+     * As [AtRestart], after Windows' administrator prompt, which at the next quit comes once Leaf's window has closed:
+     * Windows' installer.
+     */
+    data object AtRestartAfterPermission : InstallWay
 
     /** At once, while Leaf runs, after the user's password, then Leaf restarts: the Linux `.deb`. */
     data object Now : InstallWay

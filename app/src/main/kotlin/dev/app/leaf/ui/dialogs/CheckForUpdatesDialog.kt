@@ -267,7 +267,14 @@ private fun updatingParts(
                 primary = stringResource(Res.string.update_dialog_restart_now),
                 onPrimary = actions.restartNow,
                 cancel = close,
-                content = { Note(stringResource(Res.string.update_dialog_installs_at_quit, version)) },
+                content = {
+                    val note = if (progress.asksPermission) {
+                        Res.string.update_dialog_installs_at_quit_with_permission
+                    } else {
+                        Res.string.update_dialog_installs_at_quit
+                    }
+                    Note(stringResource(note, version))
+                },
             )
         } else {
             DialogParts(
@@ -277,7 +284,14 @@ private fun updatingParts(
                 onPrimary = actions.restartNow,
                 secondary = stringResource(Res.string.update_dialog_when_leaf_quits),
                 onSecondary = actions.installAtQuit,
-                content = { Note(stringResource(Res.string.update_dialog_ready_note, version)) },
+                content = {
+                    val note = if (progress.asksPermission) {
+                        Res.string.update_dialog_ready_note_with_permission
+                    } else {
+                        Res.string.update_dialog_ready_note
+                    }
+                    Note(stringResource(note, version))
+                },
             )
         }
 

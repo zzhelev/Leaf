@@ -99,6 +99,8 @@
     <string name="update_dialog_ready">Leaf %1$s is ready.</string>
     <string name="update_dialog_ready_note">Leaf closes and opens again on %1$s, with the same tabs.</string>
     <string name="update_dialog_installs_at_quit">Leaf %1$s installs when Leaf quits.</string>
+    <string name="update_dialog_ready_note_with_permission">Leaf closes, Windows asks you to allow the installer, and Leaf opens again on %1$s, with the same tabs.</string>
+    <string name="update_dialog_installs_at_quit_with_permission">Leaf %1$s installs when Leaf quits. Windows asks you to allow the installer once Leaf's window has closed.</string>
     <string name="update_dialog_when_leaf_quits">When Leaf quits</string>
     <string name="update_dialog_restart_now">Restart now</string>
     <string name="update_dialog_refused">Leaf didn't install %1$s.</string>
