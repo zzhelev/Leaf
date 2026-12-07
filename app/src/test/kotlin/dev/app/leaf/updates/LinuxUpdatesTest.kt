@@ -462,7 +462,9 @@ class LinuxUpdatesTest {
 
         assertEquals(tool.path, linuxProgram("leaf-tool", "relative:${bin.path}"))
         assertNull(linuxProgram("not-executable", bin.path))
-        assertEquals("/bin/sh", linuxProgram("sh", null))
+        // /usr/bin comes first: Ubuntu has sh there and in /bin, which links to it; macOS only in /bin
+        val systemSh = listOf("/usr/bin/sh", "/bin/sh").first { File(it).isFile }
+        assertEquals(systemSh, linuxProgram("sh", null))
         assertNull(linuxProgram("leaf-tool-that-isnt-there", bin.path))
     }
 
