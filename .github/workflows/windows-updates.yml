@@ -1,0 +1,79 @@
+# Runs Leaf's Windows update tests on GitHub's Windows runner (docs/fork/auto-update.md, section 18): the PowerShell
+# helper that installs an update once Leaf has quit, against stand-in Leaf folders, and a silent upgrade with two
+# installers that leaf.iss builds from a stand-in Leaf. Only Windows can run them, so the Test Build workflow, which
+# runs on Linux, skips them. The administrator prompt and SmartScreen need a real Windows PC.
+
+name: Windows updates
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app/src/main/kotlin/dev/app/leaf/updates/**'
+      - 'app/src/main/resources/updates/**'
+      - 'app/src/test/kotlin/dev/app/leaf/updates/Windows*'
+      - 'leaf.iss'
+      - '.github/workflows/windows-updates.yml'
+  pull_request:
+    paths:
+      - 'app/src/main/kotlin/dev/app/leaf/updates/**'
+      - 'app/src/main/resources/updates/**'
+      - 'app/src/test/kotlin/dev/app/leaf/updates/Windows*'
+      - 'leaf.iss'
+      - '.github/workflows/windows-updates.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # No Git LFS: these tests render nothing, and leaf.iss's icon isn't an LFS file
+      - uses: actions/checkout@v7
+      # Pinned to a commit, as in the release workflow. This is the stable branch's commit
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Set up the JetBrains JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'jetbrains'
+          architecture: x64
+          cache: 'gradle'
+      - name: Build two installers of a stand-in Leaf with leaf.iss
+        # Windows PowerShell, whose Add-Type can write a program
+        shell: powershell
+        run: |
+          $leaf = 'app\build\compose\binaries\main\app\Leaf'
+          New-Item -ItemType Directory -Force "$leaf\app" | Out-Null
+          Add-Type -OutputType ConsoleApplication -OutputAssembly "$leaf\Leaf.exe" -TypeDefinition @'
+          public static class FakeLeaf {
+              public static void Main(string[] args) {
+                  int seconds = args.Length > 0 ? int.Parse(args[0]) : 600;
+                  System.Threading.Thread.Sleep(seconds * 1000);
+              }
+          }
+          '@
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          foreach ($version in '1.0.0', '1.0.1') {
+              Set-Content -Path "$leaf\app\Leaf.cfg" -Encoding Ascii -Value "[JavaOptions]`r`njava-options=-Djpackage.app-version=$version"
+              & $iscc /O+ "/DMyAppVersion=$version" leaf.iss
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Run the Windows update tests
+        shell: cmd
+        env:
+          LEAF_TEST_INNO_SETUP_OLD: ${{ github.workspace }}\Output\Leaf-1.0.0-windows-x64-setup.exe
+          LEAF_TEST_INNO_SETUP_NEW: ${{ github.workspace }}\Output\Leaf-1.0.1-windows-x64-setup.exe
+        run: gradlew.bat :app:test --tests "dev.app.leaf.updates.Windows*" --tests "dev.app.leaf.updates.ReleaseFileKindsTest"
+      - name: Keep the test reports and the helper's logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-update-tests
+          path: |
+            app/build/reports/tests/test
+            app/build/test-results/test
+          retention-days: 7

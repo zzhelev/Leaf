@@ -100,11 +100,12 @@ class AppUpdater(
         releaseUpdates: ReleaseUpdates,
         macUpdates: MacUpdates,
         linuxUpdates: LinuxUpdates,
+        windowsUpdates: WindowsUpdates,
         updatesRepository: UpdatesRepository,
         settings: AppSettingsService,
     ) : this(
         releases = releaseUpdates,
-        installer = installerFor(currentOs, macUpdates, linuxUpdates),
+        installer = installerFor(currentOs, macUpdates, linuxUpdates, windowsUpdates),
         latest = updatesRepository.update,
         downloadsInBackground = settings.downloadUpdatesInBackground,
         currentVersion = AppConstants.APP_VERSION,
@@ -420,12 +421,22 @@ internal fun byHandReason(reason: ByHandReason, update: Update): String = when (
     ByHandReason.NO_FILE_FOR_THIS_LEAF -> "Leaf ${update.appVersion} has no update for this system."
 }
 
-private fun installerFor(os: OS, macUpdates: MacUpdates, linuxUpdates: LinuxUpdates): UpdateInstaller = when (os) {
+private fun installerFor(
+    os: OS,
+    macUpdates: MacUpdates,
+    linuxUpdates: LinuxUpdates,
+    windowsUpdates: WindowsUpdates,
+): UpdateInstaller = when (os) {
     OS.MAC -> MacInstaller(macUpdates, bundle = {
         macBundleOf(System.getProperty("jpackage.app-path"), System.getProperty("java.home"))
     })
 
-    OS.WINDOWS -> ByHandInstaller("Windows")
+    OS.WINDOWS -> WindowsInstaller(
+        windowsUpdates,
+        kind = windowsInstallKindOf(releaseFileKindOf(runningLeaf())),
+        folder = { windowsFolderOf(System.getProperty("jpackage.app-path")) },
+    )
+
     else -> {
         val leaf = runningLeaf()
 
