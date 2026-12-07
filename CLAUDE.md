@@ -106,6 +106,10 @@ The fork ships as **Leaf**, and its code, build and storage use Leaf's own names
     with the `LEAF_RELEASE_KEY` secret, and the `attach` job attaches both to the draft. Or the user rejects it and
     runs `release-manifest/sign-release.sh X.Y.Z` on a computer whose key Leaf trusts: it checks the draft's files
     against GitHub's attestations, asks for the key's passphrase and attaches the manifest and its signature.
+  - **The keys** (`trusted-release-keys`): `github` (the secret, since 1.11.0), `mac` (the user's Mac,
+    `~/.ssh/leaf-release`, which `sign-release.sh` takes by default) and `backup` (kept offline), the last two since
+    2026-12-07. A copy of Leaf trusts only its own list, so a release that the Mac signs is signed by `github` too until
+    most copies have a release with `mac` in it.
   - **Leaf's side** (`app/.../updates/`): `ReleaseUpdates` checks a release's manifest and downloads its file,
     `MacUpdates` installs a DMG once Leaf has quit, and `AppUpdater` runs them for the update dialog
     (`CheckForUpdatesDialog`) and the bottom bar. Windows and Linux update by hand (`ByHandInstaller`). Details:

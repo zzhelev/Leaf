@@ -2,6 +2,16 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## Leaf trusts the Mac's key and a backup key (2026-12-07)
+
+- **Request:** the user's, who made both keys, so that a release can be signed on the Mac and the GitHub key can be
+  replaced if it's ever lost or leaked.
+- **Now:** `trusted-release-keys` has `mac` (`sign-release.sh` on the user's Mac) and `backup` (kept offline) next to
+  `github`. A copy of Leaf that has the release carrying them accepts a release signed by any of the three.
+- **Not yet:** 1.11.4 and older trust only `github`, so a release signed on the Mac alone would have to be installed by
+  hand there.
+- Details: `docs/fork/auto-update.md`, section 11.
+
 ## Leaf checks for updates every 4 hours (2026-12-04)
 
 - **Request:** the user's: every 5 minutes is too often; when Leaf starts and every 4 hours is enough.

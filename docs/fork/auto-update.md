@@ -509,6 +509,10 @@ Once, by the user, as the private keys go through nobody else:
    computer) and `backup`, each followed by its `.pub` line. Public halves are safe to share. From the commit that adds
    them, a tag's sign job signs, and so does `sign-release.sh` on those computers.
 
+Done: `github` since 1.11.0, and `mac` and `backup` since 2026-12-07, in the first release after 1.11.4. A copy of Leaf
+trusts only the keys of its own list, so until most copies have that release, a release that the Mac signs should be
+signed by `github` too (attach-manifest.sh attaches both signatures to the one manifest).
+
 ## 12. Step 2 (2026-11-27)
 
 Built on `feature/auto-update`, in `A/updates/`, next to the update check. Step 4's updater calls it (section 14).
