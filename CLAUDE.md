@@ -115,11 +115,11 @@ The fork ships as **Leaf**, and its code, build and storage use Leaf's own names
     (`CheckForUpdatesDialog`) and the bottom bar. `LinuxUpdates` (2026-12-07) installs the Linux jar, renamed over the
     running one once Leaf has quit and started with the same java and options, and the `.deb`, with
     `pkexec apt-get install` while Leaf runs, then a restart; where nothing can ask for the password, the dialog shows
-    the `sudo apt install` command to copy. `WindowsUpdates` (2026-12-07, not run on Windows yet) installs the Windows
-    installer and the portable ZIP once Leaf has quit, with a Windows PowerShell helper
-    (`resources/updates/install-windows.ps1`): the installer runs silently after Windows' administrator prompt, then the
-    helper starts Leaf as the user; the portable folder is swapped for the unpacked ZIP. The "Windows updates" workflow
-    runs its tests on GitHub's Windows runner. A test build
+    the `sudo apt install` command to copy. `WindowsUpdates` (2026-12-07) installs the Windows installer and the
+    portable ZIP once Leaf has quit, with a Windows PowerShell helper (`resources/updates/install-windows.ps1`): the
+    installer runs silently after Windows' administrator prompt, then the helper starts Leaf as the user; the portable
+    folder is swapped for the unpacked ZIP. Its tests pass on GitHub's Windows runner (the "Windows updates" workflow),
+    and it hasn't run on a real Windows PC yet. A test build
     (`-PleafTestUpdates=<address> -PleafTestReleaseKey=<.pub>`, refused on GitHub Actions) updates from a local server
     and trusts that key alone (`TestUpdates`, D9). Details: `docs/fork/auto-update.md`, sections 12 to 18.
 - **`latest.json` on `main`** (`appVersion`, `appCode` = the new `APP_VERSION_CODE`, `downloadUrl` = the release page)

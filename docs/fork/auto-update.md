@@ -5,7 +5,7 @@
 | Question | Can Leaf update itself in a click, without making GitHub the only thing that decides what gets installed? What does the user see on each system? |
 | Verified against | `main` at `ec73cdbb`; Leaf 1.10.0 installed in `/Applications`; the files of release `leaf-1.10.0` |
 | Date | 2026-11-22, and 2026-11-26 for where the key lives |
-| Status | Decided with the user on 2026-11-22: the recommended answer to each of D1 to D10, and D11. On 2026-11-26 the user moved the signing key to GitHub (D12), and kept signing on a computer as the other way (D13, section 9). Step 0 done (section 10), step 1 built, but for the keys and the environment, which the user sets up (section 11), step 2 built on 2026-11-27 (section 12): Leaf checks and downloads, step 3's macOS part the same day (section 13), and step 4, the UI, the same day too, option A of the mockups (section 14); Linux's jar and `.deb` on 2026-12-07 (section 17), and Windows' installer and portable ZIP the same day, not run on Windows yet (section 18) |
+| Status | Decided with the user on 2026-11-22: the recommended answer to each of D1 to D10, and D11. On 2026-11-26 the user moved the signing key to GitHub (D12), and kept signing on a computer as the other way (D13, section 9). Step 0 done (section 10), step 1 built, but for the keys and the environment, which the user sets up (section 11), step 2 built on 2026-11-27 (section 12): Leaf checks and downloads, step 3's macOS part the same day (section 13), and step 4, the UI, the same day too, option A of the mockups (section 14); Linux's jar and `.deb` on 2026-12-07 (section 17), and Windows' installer and portable ZIP the same day, tested on GitHub's Windows runner, not yet on a Windows PC (section 18) |
 
 Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/main/kotlin/dev/app/leaf/domain/`.
 
@@ -30,8 +30,8 @@ Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/ma
 - **Step 0** (section 10): macOS 27 lets an app signed as Leaf is replace itself, in `/Applications` too, without a
   prompt, and the files that it downloads get no quarantine flag.
 - **Linux** updates itself since 2026-12-07 (section 17).
-- **Open:** Windows, built on 2026-12-07 (section 18), which hasn't run on Windows yet: a workflow on GitHub's Windows
-  runner, then a real machine.
+- **Open:** Windows, built on 2026-12-07 (section 18): its tests pass on GitHub's Windows runner, and a real Windows
+  PC is next.
 
 ## 1. What Leaf has today
 
@@ -344,7 +344,7 @@ update themselves.
    Windows: the portable ZIP and the installer on GitHub's Windows runner (install the previous release silently, update
    it, check the version), and on a real Windows machine for the UAC prompt and SmartScreen. macOS built on 2026-11-27,
    but for the end to end run (section 13); the Linux jar and `.deb` on 2026-12-07, with D9's test build (section 17);
-   Windows the same day, not run on Windows yet (section 18).
+   Windows the same day, its tests passing on GitHub's Windows runner (section 18).
 4. **The UI:** mockups of the dialog, the bottom bar and the strip; the user picks; then build it, with the quit and the
    setting. Built on 2026-11-27, option A (section 14).
 5. **Docs:** `CLAUDE.md` (Releases, and a section of its own), the README's Download/Install, `docs/fork/CHANGELOG.md`.
@@ -843,9 +843,9 @@ from `MacUpdates.kt` to `InstallFiles.kt`, unchanged; `MacInstallWaits` is `Inst
 ## 18. Step 3, Windows (2026-12-07)
 
 Built in `A/updates/WindowsUpdates.kt` and `WindowsInstallers.kt`, with the helper as a resource,
-`app/src/main/resources/updates/install-windows.ps1`, as section 3 has it. **Nothing here has run on Windows yet**: the
-code that runs on any system was tested on macOS; the helper's tests and a real Inno Setup upgrade run in a workflow on
-GitHub's Windows runner, which hasn't run yet; the administrator prompt needs a real Windows PC (below).
+`app/src/main/resources/updates/install-windows.ps1`, as section 3 has it. **It hasn't run on a real Windows PC yet**:
+the code that runs on any system was tested on macOS; the helper's tests and a real Inno Setup upgrade pass in a
+workflow on GitHub's Windows runner; the administrator prompt needs a real Windows PC (below).
 
 - **Which kind** (`windowsInstallKindOf`, from `releaseFileKindOf`): the installer when `unins000.exe` is next to the
   launcher (`jpackage.app-path`), else the portable ZIP. **Where** (`windowsFolderOf`, `windowsInstallPlace`): the
@@ -922,14 +922,17 @@ test, and 4 more of the way and the dialog's notes.
 **The workflow** (`.github/workflows/windows-updates.yml`, "Windows updates", chosen by the user over a VM or a
 friend's PC): on `windows-latest`, by hand and on changes to the update code, the helper, its tests or `leaf.iss`. It
 builds the two stand-in installers with Inno Setup, then runs `:app:test` for these tests only, and keeps the reports.
+Its first run passed on 2026-12-07 (run 47813977460, 7.5 minutes): 35 tests, of which the 3 that need a POSIX shell
+were skipped. Saving the Gradle cache failed there (`tar` exited with 2), so later runs start without it.
 
 **Not verified, for Windows to show:**
 
-- in the workflow: the helper as a whole (it has never been parsed by PowerShell); `jpackage.app-path` as Leaf reads it
-  and `unins000.exe` next to it; that the runner installs into a folder without a prompt; that a file open in Java
-  (`FileInputStream`, which doesn't share delete) stops a folder's rename; Inno Setup's "Installation process
-  succeeded." in its log;
-- on a real PC: the prompt's wording, Yes, and No bringing the old Leaf back with Try again; whether the new window
+- shown by the workflow on 2026-12-07: the helper as a whole, which Windows PowerShell parsed and ran in each case;
+  `unins000.exe` next to the `Leaf.exe` that `leaf.iss` installs; that the runner installs into a folder without a
+  prompt; that a file open in Java (`FileInputStream`, which doesn't share delete) stops a folder's rename until it's
+  closed; Inno Setup's "Installation process succeeded." in its log;
+- on a real PC: `jpackage.app-path` as a packaged Leaf sets it (the workflow's `Leaf.exe` is a stand-in, and the test
+  gives its path); the prompt's wording, Yes, and No bringing the old Leaf back with Try again; whether the new window
   comes to the front (the helper isn't the foreground program); SmartScreen and Defender with a downloaded installer and
   a freshly unpacked folder; a portable copy in Downloads, in Program Files (by hand) and on another drive; a company PC
   whose policy stops scripts; the roaming `%APPDATA%\leaf\updates`, where the installer waits.
