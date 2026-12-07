@@ -21,6 +21,7 @@ import dev.app.leaf.app.generated.resources.Res
 import dev.app.leaf.app.generated.resources.bottom_info_bar_app_version
 import dev.app.leaf.app.generated.resources.bottom_info_bar_update_available
 import dev.app.leaf.app.generated.resources.bottom_info_bar_update_downloading
+import dev.app.leaf.app.generated.resources.bottom_info_bar_update_installing
 import dev.app.leaf.app.generated.resources.bottom_info_bar_update_preparing
 import dev.app.leaf.app.generated.resources.bottom_info_bar_update_ready
 import dev.app.leaf.extensions.handMouseClickable
@@ -85,6 +86,7 @@ internal fun UpdateBarButton(button: UpdateButton, onClick: () -> Unit, modifier
         is UpdateButton.Available -> stringResource(Res.string.bottom_info_bar_update_available, button.version)
         is UpdateButton.Downloading -> stringResource(Res.string.bottom_info_bar_update_downloading, button.version)
         is UpdateButton.Preparing -> stringResource(Res.string.bottom_info_bar_update_preparing, button.version)
+        is UpdateButton.Installing -> stringResource(Res.string.bottom_info_bar_update_installing, button.version)
         is UpdateButton.Ready -> stringResource(Res.string.bottom_info_bar_update_ready, button.version)
     }
 

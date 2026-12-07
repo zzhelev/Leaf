@@ -228,6 +228,104 @@ class UpdateDialogTest {
         }
     }
 
+    // The Linux .deb, which installs while Leaf runs (docs/fork/auto-update.md, section 17)
+
+    @Test
+    fun `an update that installs while Leaf runs asks for the password at Install and restart, and has no When Leaf quits`(): Unit =
+        runBlocking(Dispatchers.Swing) {
+            DialogScene(updating(UpdateProgress.Ready(RELEASE, installsNow = true))).use { dialog ->
+                assertEquals(
+                    listOf(
+                        "Update Leaf",
+                        "Leaf 1.11.0 is ready.",
+                        "Leaf asks for your password to install it, then opens again on 1.11.0, with the same tabs.",
+                        "Later",
+                        "Install and restart",
+                    ),
+                    dialog.texts(),
+                )
+
+                dialog.click("Install and restart")
+                dialog.click("Later")
+
+                assertEquals(listOf("restart now", "dismiss"), dialog.calls)
+            }
+        }
+
+    @Test
+    fun `while it installs, nothing cancels it, and once it's installed it restarts`(): Unit = runBlocking(Dispatchers.Swing) {
+        DialogScene(updating(UpdateProgress.Installing(RELEASE))).use { dialog ->
+            assertEquals(
+                listOf(
+                    "Update Leaf",
+                    "Installing Leaf 1.11.0…",
+                    "Enter your password when your system asks for it.",
+                    "Run in background",
+                ),
+                dialog.texts(),
+            )
+
+            dialog.click("Run in background")
+        }
+
+        DialogScene(updating(UpdateProgress.Installed(RELEASE))).use { dialog ->
+            assertEquals(
+                listOf("Update Leaf", "Leaf 1.11.0 is installed.", "Leaf 1.11.0 runs once Leaf restarts.", "Later", "Restart now"),
+                dialog.texts(),
+            )
+
+            dialog.click("Restart now")
+
+            assertEquals(listOf("restart now"), dialog.calls)
+        }
+    }
+
+    @Test
+    fun `where Leaf can't ask for the password, it shows the command, and Copy command puts it on the clipboard`(): Unit =
+        runBlocking(Dispatchers.Swing) {
+            val command = "sudo apt install ~/.config/leaf/updates/Leaf-1.11.0-linux-amd64.deb"
+
+            DialogScene(updating(UpdateProgress.ByCommand(RELEASE, command))).use { dialog ->
+                assertEquals(
+                    listOf(
+                        "Update Leaf",
+                        "Leaf 1.11.0 is ready.",
+                        "Leaf can't ask for your password on this system. Install it from a terminal, then restart Leaf:",
+                        command,
+                        "Close",
+                        "Copy command",
+                    ),
+                    dialog.texts(),
+                )
+
+                dialog.click("Copy command")
+                dialog.awaitText("Copied")
+
+                assertEquals(command, dialog.clipboard.text)
+
+                dialog.click("Close")
+
+                assertEquals(listOf("dismiss"), dialog.calls)
+            }
+        }
+
+    @Test
+    fun `a failed install says so, with apt's details, and tries again`(): Unit = runBlocking(Dispatchers.Swing) {
+        val reason = "Could not get lock /var/lib/dpkg/lock-frontend."
+        val failed = UpdateProgress.Failed(RELEASE, reason, whileDownloading = false, details = "E: $reason", whileInstalling = true)
+
+        DialogScene(updating(failed)).use { dialog ->
+            assertEquals(
+                listOf("Update Leaf", "Leaf couldn't install 1.11.0.", reason, "Show details", "Close", "Try again"),
+                dialog.texts(),
+            )
+
+            dialog.click("Try again")
+
+            assertEquals(listOf("try again"), dialog.calls)
+        }
+    }
+
     @Test
     fun `an install that failed says why, and tries again`(): Unit = runBlocking(Dispatchers.Swing) {
         val outcome = InstallOutcome("1.10.0", "1.11.0", isUpdated = false, reason = "Leaf 1.11.0 didn't start.")
@@ -312,6 +410,12 @@ class UpdateDialogTest {
             "preparing" to updating(UpdateProgress.Preparing(RELEASE)),
             "ready" to updating(UpdateProgress.Ready(RELEASE)),
             "ready-at-quit" to updating(UpdateProgress.Ready(RELEASE, atQuit = true)),
+            "ready-installs-now" to updating(UpdateProgress.Ready(RELEASE, installsNow = true)),
+            "installing" to updating(UpdateProgress.Installing(RELEASE)),
+            "installed" to updating(UpdateProgress.Installed(RELEASE)),
+            "by-command" to updating(
+                UpdateProgress.ByCommand(RELEASE, "sudo apt install ~/.config/leaf/updates/Leaf-1.11.0-linux-amd64.deb"),
+            ),
             "by-hand" to updating(UpdateProgress.ByHand(RELEASE, "Leaf can't write to /Applications.")),
             "refused" to updating(UpdateProgress.Refused(RELEASE, "No key that Leaf trusts signed it.")),
             "download-failed-details" to updating(

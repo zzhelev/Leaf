@@ -13,6 +13,9 @@ sealed interface UpdateButton {
 
     data class Preparing(override val version: String) : UpdateButton
 
+    /** apt installs it while Leaf runs. */
+    data class Installing(override val version: String) : UpdateButton
+
     /** "Restart to update", in the main action's colours. */
     data class Ready(override val version: String) : UpdateButton
 }
@@ -25,6 +28,7 @@ fun updateButtonOf(latest: Update?, progress: UpdateProgress?): UpdateButton? = 
     )
 
     is UpdateProgress.Preparing -> UpdateButton.Preparing(progress.update.appVersion)
-    is UpdateProgress.Ready -> UpdateButton.Ready(progress.update.appVersion)
+    is UpdateProgress.Installing -> UpdateButton.Installing(progress.update.appVersion)
+    is UpdateProgress.Ready, is UpdateProgress.Installed -> UpdateButton.Ready(progress.update.appVersion)
     else -> (progress?.update ?: latest)?.let { UpdateButton.Available(it.appVersion) }
 }

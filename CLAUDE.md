@@ -112,8 +112,12 @@ The fork ships as **Leaf**, and its code, build and storage use Leaf's own names
     most copies have a release with `mac` in it.
   - **Leaf's side** (`app/.../updates/`): `ReleaseUpdates` checks a release's manifest and downloads its file,
     `MacUpdates` installs a DMG once Leaf has quit, and `AppUpdater` runs them for the update dialog
-    (`CheckForUpdatesDialog`) and the bottom bar. Windows and Linux update by hand (`ByHandInstaller`). Details:
-    `docs/fork/auto-update.md`, sections 12 to 16.
+    (`CheckForUpdatesDialog`) and the bottom bar. `LinuxUpdates` (2026-12-07) installs the Linux jar, renamed over the
+    running one once Leaf has quit and started with the same java and options, and the `.deb`, with
+    `pkexec apt-get install` while Leaf runs, then a restart; where nothing can ask for the password, the dialog shows
+    the `sudo apt install` command to copy. Windows updates by hand (`ByHandInstaller`). A test build
+    (`-PleafTestUpdates=<address> -PleafTestReleaseKey=<.pub>`, refused on GitHub Actions) updates from a local server
+    and trusts that key alone (`TestUpdates`, D9). Details: `docs/fork/auto-update.md`, sections 12 to 17.
 - **`latest.json` on `main`** (`appVersion`, `appCode` = the new `APP_VERSION_CODE`, `downloadUrl` = the release page)
   announces a published release. `UpdatesRepository.update` reads it once for the whole app when Leaf starts, then
   every 4 hours, counting the time that the computer sleeps, and 30 minutes after a check that failed (since

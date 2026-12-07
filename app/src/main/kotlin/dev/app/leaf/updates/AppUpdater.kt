@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,8 +44,20 @@ sealed interface UpdateProgress {
     /** The file is checked and made ready to install, as macOS's copy of Leaf.app out of the DMG. */
     data class Preparing(override val update: Update) : UpdateProgress
 
-    /** Installs when Leaf restarts, or, with [atQuit], when Leaf quits. */
-    data class Ready(override val update: Update, val atQuit: Boolean = false) : UpdateProgress
+    /**
+     * Installs when Leaf restarts, or, with [atQuit], when Leaf quits. With [installsNow], it installs at once instead,
+     * after the user's password, and Leaf then restarts: the Linux `.deb`.
+     */
+    data class Ready(override val update: Update, val atQuit: Boolean = false, val installsNow: Boolean = false) : UpdateProgress
+
+    /** Installing while Leaf runs, the password prompt included. */
+    data class Installing(override val update: Update) : UpdateProgress
+
+    /** Installed while Leaf runs: Leaf runs the new version once it restarts. */
+    data class Installed(override val update: Update) : UpdateProgress
+
+    /** Downloaded and checked, but Leaf can't install it here: the user runs [command] in a terminal. */
+    data class ByCommand(override val update: Update, val command: String) : UpdateProgress
 
     /** Leaf can't update itself to this release. [reason] says why, for the user, who installs it from its page. */
     data class ByHand(override val update: Update, val reason: String) : UpdateProgress
@@ -54,13 +67,14 @@ sealed interface UpdateProgress {
 
     /**
      * The network or this computer failed. [reason] says why, for the user, and [details], when known, what a bug
-     * report needs; trying again starts the same step.
+     * report needs; trying again starts the same step: the check, the download, or [whileInstalling] the install.
      */
     data class Failed(
         override val update: Update,
         val reason: String,
         val whileDownloading: Boolean,
         val details: String? = null,
+        val whileInstalling: Boolean = false,
     ) : UpdateProgress
 }
 
@@ -85,11 +99,12 @@ class AppUpdater(
     constructor(
         releaseUpdates: ReleaseUpdates,
         macUpdates: MacUpdates,
+        linuxUpdates: LinuxUpdates,
         updatesRepository: UpdatesRepository,
         settings: AppSettingsService,
     ) : this(
         releases = releaseUpdates,
-        installer = installerFor(currentOs, macUpdates),
+        installer = installerFor(currentOs, macUpdates, linuxUpdates),
         latest = updatesRepository.update,
         downloadsInBackground = settings.downloadUpdatesInBackground,
         currentVersion = AppConstants.APP_VERSION,
@@ -121,6 +136,10 @@ class AppUpdater(
 
     /** Completes the last run's install and keeps its outcome, then follows the latest release for the setting. */
     fun start() {
+        TestUpdates.current?.let {
+            printLog(TAG, "A test build: it updates from ${it.address}, and trusts only the key ${it.key.publicKey}")
+        }
+
         try {
             installer.finishAtStart(currentVersion)
             outcome.value = installer.takeOutcome()
@@ -144,8 +163,12 @@ class AppUpdater(
      */
     fun offer(update: Update, download: Boolean = false) = synchronized(lock) {
         val current = progress.value
+        // An install under way or done goes on to its restart, and one that failed keeps its download for Try again
+        val keepsCurrent = current is UpdateProgress.Installing || current is UpdateProgress.Installed ||
+            current != null && current.update.appCode >= update.appCode &&
+            (current !is UpdateProgress.Failed || current.whileInstalling)
 
-        if (current != null && current.update.appCode >= update.appCode && current !is UpdateProgress.Failed) {
+        if (keepsCurrent) {
             if (download && current is UpdateProgress.Offered) {
                 startDownload(current)
             }
@@ -171,24 +194,35 @@ class AppUpdater(
         progress.value = UpdateProgress.Offered(current.update, current.size)
     }
 
-    /** Runs the step that failed again: the check, or the download. */
+    /** Runs the step that failed again: the check, the download, or the install. */
     fun tryAgain() = synchronized(lock) {
         val current = progress.value as? UpdateProgress.Failed ?: return@synchronized
-        startOver(current.update, download = current.whileDownloading)
+
+        if (current.whileInstalling && prepared != null) {
+            startInstallNow(current.update)
+        } else {
+            startOver(current.update, download = current.whileDownloading)
+        }
     }
 
     /** The prepared update installs when Leaf quits, without starting it again. */
     fun installAtQuit() = synchronized(lock) {
         val current = progress.value as? UpdateProgress.Ready ?: return@synchronized
+        if (current.installsNow) return@synchronized
+
         progress.value = current.copy(atQuit = true)
     }
 
-    /** Asks the app to quit, and to install the prepared update then and start the new Leaf. */
-    fun restartNow() {
-        if (progress.value !is UpdateProgress.Ready) return
-
-        isRestartRequested = true
-        restartRequests.tryEmit(Unit)
+    /**
+     * Asks the app to quit, and to install the prepared update then and start the new Leaf. An update that installs
+     * while Leaf runs installs first, and asks only once it's installed.
+     */
+    fun restartNow() = synchronized(lock) {
+        when (val current = progress.value) {
+            is UpdateProgress.Ready -> if (current.installsNow) startInstallNow(current.update) else requestRestart()
+            is UpdateProgress.Installed -> requestRestart()
+            else -> Unit
+        }
     }
 
     /** The quit that [restartNow] asked for didn't happen, as the user stayed. */
@@ -201,17 +235,24 @@ class AppUpdater(
      * quit. Returns whether it did.
      */
     fun installAtExit(): Boolean = synchronized(lock) {
-        val ready = progress.value as? UpdateProgress.Ready ?: return@synchronized false
+        val current = progress.value
         val prepared = prepared ?: return@synchronized false
         val reopen = isRestartRequested
+        val starts = when (current) {
+            // Installed already, so only a restart starts anything: Leaf again
+            is UpdateProgress.Installed -> reopen
+            // One that installs now is never asked to restart or to wait for the quit before it's installed
+            is UpdateProgress.Ready -> reopen || current.atQuit
+            else -> false
+        }
 
-        if (!reopen && !ready.atQuit) return@synchronized false
+        if (!starts || current == null) return@synchronized false
 
         try {
-            installer.startInstall(prepared, from = currentVersion, to = ready.update.appVersion, reopen = reopen)
+            installer.startInstall(prepared, from = currentVersion, to = current.update.appVersion, reopen = reopen)
             true
         } catch (e: Exception) {
-            printError(TAG, "Couldn't start installing Leaf ${ready.update.appVersion}: $e")
+            printError(TAG, "Couldn't start installing Leaf ${current.update.appVersion}: $e")
             false
         }
     }
@@ -304,7 +345,7 @@ class AppUpdater(
                         }
                     }
                     printLog(TAG, "Leaf ${update.appVersion} is ready to install")
-                    UpdateProgress.Ready(update)
+                    readyFor(update, preparation.prepared)
                 }
 
                 is InstallPreparation.Refused -> UpdateProgress.Refused(update, preparation.reason)
@@ -312,6 +353,48 @@ class AppUpdater(
             }
 
             moveOn(number, next)
+        }
+    }
+
+    private fun readyFor(update: Update, prepared: PreparedInstall): UpdateProgress = when (val way = installer.wayOf(prepared)) {
+        InstallWay.AtRestart -> UpdateProgress.Ready(update)
+        InstallWay.Now -> UpdateProgress.Ready(update, installsNow = true)
+        is InstallWay.ByCommand -> UpdateProgress.ByCommand(update, way.command)
+    }
+
+    // Holds the lock
+    private fun requestRestart() {
+        isRestartRequested = true
+        restartRequests.tryEmit(Unit)
+    }
+
+    // Holds the lock: installs the prepared update while Leaf runs, then asks for the restart
+    private fun startInstallNow(update: Update) {
+        val prepared = prepared ?: return
+        val number = ++step
+
+        progress.value = UpdateProgress.Installing(update)
+
+        work = scope.launch {
+            val next = when (val install = installer.installNow(prepared, update.appVersion)) {
+                InstallNow.Installed -> UpdateProgress.Installed(update)
+                InstallNow.Dismissed -> UpdateProgress.Ready(update, installsNow = true)
+                is InstallNow.ByCommand -> UpdateProgress.ByCommand(update, install.command)
+                is InstallNow.Failed ->
+                    UpdateProgress.Failed(update, install.reason, whileDownloading = false, install.details, whileInstalling = true)
+            }
+
+            synchronized(lock) {
+                if (step != number) return@launch
+
+                // The restart is asked for first, so that whoever sees it installed sees the request too
+                if (next is UpdateProgress.Installed) {
+                    printLog(TAG, "Leaf ${update.appVersion} is installed")
+                    requestRestart()
+                }
+
+                progress.value = next
+            }
         }
     }
 
@@ -337,11 +420,25 @@ internal fun byHandReason(reason: ByHandReason, update: Update): String = when (
     ByHandReason.NO_FILE_FOR_THIS_LEAF -> "Leaf ${update.appVersion} has no update for this system."
 }
 
-private fun installerFor(os: OS, macUpdates: MacUpdates): UpdateInstaller = when (os) {
+private fun installerFor(os: OS, macUpdates: MacUpdates, linuxUpdates: LinuxUpdates): UpdateInstaller = when (os) {
     OS.MAC -> MacInstaller(macUpdates, bundle = {
         macBundleOf(System.getProperty("jpackage.app-path"), System.getProperty("java.home"))
     })
 
     OS.WINDOWS -> ByHandInstaller("Windows")
-    else -> ByHandInstaller("Linux")
+    else -> {
+        val leaf = runningLeaf()
+
+        // Only the .deb's launcher sets jpackage's properties on Linux
+        if (leaf.jpackageVersion != null) {
+            LinuxDebInstaller(
+                linuxUpdates,
+                launcher = { leaf.launcher?.let(::File) },
+                architecture = debArchitectureOf(releaseFileKindOf(leaf)),
+                currentVersion = AppConstants.APP_VERSION,
+            )
+        } else {
+            LinuxJarInstaller(linuxUpdates, jar = { linuxJarOf(leaf.codeSource) })
+        }
+    }
 }

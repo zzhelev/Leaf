@@ -58,6 +58,11 @@ class UpdateUiTest {
         assertEquals(UpdateButton.Downloading("1.11.0", 0), updateButtonOf(RELEASE, UpdateProgress.Downloading(RELEASE, 0, 0)))
         assertEquals(UpdateButton.Preparing("1.11.0"), updateButtonOf(RELEASE, UpdateProgress.Preparing(RELEASE)))
         assertEquals(UpdateButton.Ready("1.11.0"), updateButtonOf(RELEASE, UpdateProgress.Ready(RELEASE)))
+        // The Linux .deb's
+        assertEquals(UpdateButton.Ready("1.11.0"), updateButtonOf(RELEASE, UpdateProgress.Ready(RELEASE, installsNow = true)))
+        assertEquals(UpdateButton.Installing("1.11.0"), updateButtonOf(RELEASE, UpdateProgress.Installing(RELEASE)))
+        assertEquals(UpdateButton.Ready("1.11.0"), updateButtonOf(RELEASE, UpdateProgress.Installed(RELEASE)))
+        assertEquals(UpdateButton.Available("1.11.0"), updateButtonOf(RELEASE, UpdateProgress.ByCommand(RELEASE, "sudo apt install a.deb")))
     }
 
     @Test
@@ -67,6 +72,7 @@ class UpdateUiTest {
                 UpdateButton.Available("1.11.0") to listOf("Update 1.11.0 available"),
                 UpdateButton.Downloading("1.11.0", 35) to listOf("Downloading 1.11.0", "35%"),
                 UpdateButton.Preparing("1.11.0") to listOf("Preparing 1.11.0…"),
+                UpdateButton.Installing("1.11.0") to listOf("Installing 1.11.0…"),
                 UpdateButton.Ready("1.11.0") to listOf("Restart to update to 1.11.0"),
             )
 

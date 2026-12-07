@@ -10,12 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
-import org.eclipse.jgit.util.FileUtils
 import java.io.File
-import java.io.IOException
 import java.nio.file.Files
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -97,13 +93,6 @@ data class MacInstallRecord(
     val failed: String,
 )
 
-/** What the last install came to, for the next start to tell the user. */
-@Serializable
-data class InstallOutcome(val from: String, val to: String, val isUpdated: Boolean, val reason: String? = null)
-
-/** How the script waits, in seconds: tests make them short. */
-data class MacInstallWaits(val forQuit: Int = 120, val forStart: Int = 30, val forSlowStart: Int = 120)
-
 /**
  * Installs a release's DMG over the macOS app that runs Leaf (fork-only, docs/fork/auto-update.md, step 3):
  * [prepare] copies the DMG's Leaf.app next to the installed one and checks it, [startInstall] starts the script that
@@ -114,7 +103,7 @@ class MacUpdates(
     private val updatesFolder: () -> File,
     private val lsregister: String = LSREGISTER,
     private val open: String = "/usr/bin/open",
-    private val waits: MacInstallWaits = MacInstallWaits(),
+    private val waits: InstallWaits = InstallWaits(),
 ) {
     @Inject
     constructor(appFilesManager: AppFilesManager) : this(
@@ -122,7 +111,6 @@ class MacUpdates(
     )
 
     private val record get() = File(updatesFolder(), INSTALL_RECORD)
-    private val outcome get() = File(updatesFolder(), INSTALL_OUTCOME)
     private val log get() = File(updatesFolder(), INSTALL_LOG)
 
     /**
@@ -136,10 +124,10 @@ class MacUpdates(
         var isReady = false
 
         try {
-            val attach = if (run("diskutil", "image").exitCode == 0) {
-                run("diskutil", "image", "attach", "--mountOptions", "nobrowse", "--readOnly", "--mountPoint", mountPoint.path, dmg.path)
+            val attach = if (runCommand("diskutil", "image").exitCode == 0) {
+                runCommand("diskutil", "image", "attach", "--mountOptions", "nobrowse", "--readOnly", "--mountPoint", mountPoint.path, dmg.path)
             } else {
-                run("hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountPoint.path, dmg.path)
+                runCommand("hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountPoint.path, dmg.path)
             }
 
             if (attach.exitCode != 0) {
@@ -160,7 +148,7 @@ class MacUpdates(
 
             result
         } finally {
-            if (!isReady) delete(copy)
+            if (!isReady) deleteInstallFile(copy)
             mountPoint.delete()
         }
     }
@@ -170,15 +158,15 @@ class MacUpdates(
             return refused("${dmg.name} has no Leaf.app.")
         }
 
-        delete(copy)
-        val ditto = run("ditto", app.path, copy.path, timeoutSeconds = 600)
+        deleteInstallFile(copy)
+        val ditto = runCommand("ditto", app.path, copy.path, timeoutSeconds = 600)
 
         if (ditto.exitCode != 0) {
             printError(TAG, "Copying $app failed: ${ditto.output}")
             return MacPrepared.Failed("Leaf couldn't copy Leaf.app out of ${dmg.name}: ${ditto.output.trim()}")
         }
 
-        val signature = run("codesign", "--verify", "--deep", "--strict", copy.path, timeoutSeconds = 300)
+        val signature = runCommand("codesign", "--verify", "--deep", "--strict", copy.path, timeoutSeconds = 300)
 
         if (signature.exitCode != 0) {
             printError(TAG, "The signature of $copy doesn't check out: ${signature.output}")
@@ -186,8 +174,8 @@ class MacUpdates(
         }
 
         val plist = File(copy, "Contents/Info.plist").path
-        val id = run("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIdentifier", plist).output.trim()
-        val appVersion = run("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", plist).output.trim()
+        val id = runCommand("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIdentifier", plist).output.trim()
+        val appVersion = runCommand("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", plist).output.trim()
 
         return when {
             id != MAC_BUNDLE_ID -> refused("The Leaf.app in ${dmg.name} has the bundle ID $id, not Leaf's.")
@@ -200,8 +188,8 @@ class MacUpdates(
     }
 
     private fun detach(mountPoint: File) {
-        if (run("hdiutil", "detach", mountPoint.path, "-quiet").exitCode != 0) {
-            val forced = run("hdiutil", "detach", mountPoint.path, "-force", "-quiet")
+        if (runCommand("hdiutil", "detach", mountPoint.path, "-quiet").exitCode != 0) {
+            val forced = runCommand("hdiutil", "detach", mountPoint.path, "-force", "-quiet")
 
             if (forced.exitCode != 0) printError(TAG, "Unmounting $mountPoint failed: ${forced.output}")
         }
@@ -230,8 +218,8 @@ class MacUpdates(
             old = File(bundle.parentFile, ".Leaf-$from-old.app").path,
             failed = File(bundle.parentFile, ".Leaf-$to-failed.app").path,
         )
-        record.writeText(json.encodeToString(MacInstallRecord.serializer(), install))
-        outcome.delete()
+        record.writeText(installJson.encodeToString(MacInstallRecord.serializer(), install))
+        File(folder, InstallFiles.OUTCOME).delete()
         val script = File(folder, INSTALL_SCRIPT).apply { writeText(MAC_INSTALL_SCRIPT) }
         log.writeText("")
 
@@ -266,18 +254,16 @@ class MacUpdates(
 
         when {
             version == install.to && bundle?.path == install.bundle -> {
-                delete(File(install.old))
-                delete(File(install.failed))
+                deleteInstallFile(File(install.old))
+                deleteInstallFile(File(install.failed))
                 writeOutcome(InstallOutcome(install.from, install.to, isUpdated = true))
                 printLog(TAG, "Updated from Leaf ${install.from} to ${install.to}")
             }
 
             version == install.from -> {
-                delete(File(install.prepared))
-                delete(File(install.failed))
-                val reason = log.takeIf { it.isFile }?.readLines()
-                    ?.lastOrNull { it.contains("failed: ") }?.substringAfter("failed: ")
-                    ?: "Leaf ${install.to} wasn't installed."
+                deleteInstallFile(File(install.prepared))
+                deleteInstallFile(File(install.failed))
+                val reason = failureInInstallLog(updatesFolder()) ?: "Leaf ${install.to} wasn't installed."
                 writeOutcome(InstallOutcome(install.from, install.to, isUpdated = false, reason = reason))
                 printError(TAG, "Updating to Leaf ${install.to} failed: $reason")
             }
@@ -290,30 +276,17 @@ class MacUpdates(
     }
 
     /** What the last install came to, once: the next call has none. */
-    fun takeOutcome(): InstallOutcome? {
-        val file = outcome
-        val read = try {
-            if (file.isFile) json.decodeFromString(InstallOutcome.serializer(), file.readText()) else null
-        } catch (e: SerializationException) {
-            null
-        }
-
-        file.delete()
-
-        return read
-    }
+    fun takeOutcome(): InstallOutcome? = takeInstallOutcome(updatesFolder())
 
     private fun readRecord(): MacInstallRecord? = try {
-        record.takeIf { it.isFile }?.let { json.decodeFromString(MacInstallRecord.serializer(), it.readText()) }
+        record.takeIf { it.isFile }?.let { installJson.decodeFromString(MacInstallRecord.serializer(), it.readText()) }
     } catch (e: SerializationException) {
         printError(TAG, "Can't read ${record.path}: $e")
         record.delete()
         null
     }
 
-    private fun writeOutcome(value: InstallOutcome) {
-        outcome.writeText(json.encodeToString(InstallOutcome.serializer(), value))
-    }
+    private fun writeOutcome(value: InstallOutcome) = writeInstallOutcome(updatesFolder(), value)
 
     private fun refused(reason: String): MacPrepared.Refused {
         printError(TAG, reason)
@@ -322,38 +295,9 @@ class MacUpdates(
     }
 
     companion object {
-        const val INSTALL_RECORD = "install.json"
-        const val INSTALL_OUTCOME = "install-outcome.json"
-        const val INSTALL_LOG = "install.log"
+        const val INSTALL_RECORD = InstallFiles.RECORD
+        const val INSTALL_LOG = InstallFiles.LOG
         const val INSTALL_SCRIPT = "install-macos.sh"
-    }
-}
-
-private val json = Json { ignoreUnknownKeys = true }
-
-private data class CommandResult(val exitCode: Int, val output: String)
-
-private fun run(vararg command: String, timeoutSeconds: Long = 60): CommandResult = try {
-    val process = ProcessBuilder(*command)
-        .redirectErrorStream(true)
-        .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
-        .start()
-    val output = process.inputStream.readAllBytes().toString(Charsets.UTF_8)
-
-    if (process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-        CommandResult(process.exitValue(), output)
-    } else {
-        process.destroyForcibly()
-        CommandResult(-1, "${command.first()} didn't end in $timeoutSeconds s")
-    }
-} catch (e: IOException) {
-    CommandResult(-1, e.message ?: e.toString())
-}
-
-/** Deletes [file], a folder with what's in it, without following links. */
-private fun delete(file: File) {
-    if (file.exists() || Files.isSymbolicLink(file.toPath())) {
-        FileUtils.delete(file, FileUtils.RECURSIVE or FileUtils.SKIP_MISSING or FileUtils.IGNORE_ERRORS)
     }
 }
 

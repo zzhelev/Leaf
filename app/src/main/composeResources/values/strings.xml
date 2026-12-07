@@ -105,6 +105,16 @@
     <string name="update_dialog_check_failed">Leaf couldn't check %1$s.</string>
     <string name="update_dialog_download_failed">Leaf couldn't download %1$s.</string>
     <string name="update_dialog_install_failed">Leaf %1$s wasn't installed, so Leaf %2$s is back.</string>
+    <string name="update_dialog_install_and_restart">Install and restart</string>
+    <string name="update_dialog_installs_with_password">Leaf asks for your password to install it, then opens again on %1$s, with the same tabs.</string>
+    <string name="update_dialog_installing">Installing Leaf %1$s…</string>
+    <string name="update_dialog_installing_note">Enter your password when your system asks for it.</string>
+    <string name="update_dialog_installed">Leaf %1$s is installed.</string>
+    <string name="update_dialog_installed_note">Leaf %1$s runs once Leaf restarts.</string>
+    <string name="update_dialog_couldnt_install">Leaf couldn't install %1$s.</string>
+    <string name="update_dialog_by_command_note">Leaf can't ask for your password on this system. Install it from a terminal, then restart Leaf:</string>
+    <string name="update_dialog_copy_command">Copy command</string>
+    <string name="update_dialog_command_copied">Copied</string>
     <string name="error_details_show">Show details</string>
     <string name="error_details_hide">Hide details</string>
     <string name="error_details_open">Open</string>
@@ -113,6 +123,7 @@
     <string name="error_details_copied">Copied</string>
     <string name="bottom_info_bar_update_downloading">Downloading %1$s</string>
     <string name="bottom_info_bar_update_preparing">Preparing %1$s…</string>
+    <string name="bottom_info_bar_update_installing">Installing %1$s…</string>
     <string name="bottom_info_bar_update_ready">Restart to update to %1$s</string>
     <string name="updated_strip_text">Leaf was updated to %1$s.</string>
     <string name="updated_strip_whats_new">What's new</string>

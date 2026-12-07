@@ -2,6 +2,24 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## Leaf updates itself on Linux (2026-12-07)
+
+- **Request:** section 3 of `docs/fork/auto-update.md`: the Linux jar and the `.deb` install their updates, as macOS's
+  app does, where until now the update dialog said "Leaf can't install an update itself on Linux yet." and opened the
+  release page.
+- **Now:** the jar downloads the release's jar next to itself, and at Restart now (or when Leaf quits) a script renames
+  it over the running jar and starts it with the same java and options; a jar whose folder can't be written is still
+  installed by hand. The `.deb` has Install and restart instead of When Leaf quits: apt installs it while Leaf is open,
+  after the desktop's password prompt (`pkexec`), and Leaf opens again on the new version. Where nothing can ask for
+  the password, the dialog shows the `sudo apt install` command, with Copy command. Option 1a and 2b of the renders
+  shown to the user.
+- **Also:** a test build (D9: `-PleafTestUpdates`, `-PleafTestReleaseKey`), refused on GitHub Actions, updates from a
+  local server and trusts a test key; the code that macOS's and Linux's installers share moved to `InstallFiles.kt`.
+- **Checked** end to end in an Ubuntu 24.04 container, with the real jar and `.deb`: both updated, the `.deb` with the
+  password typed into polkit's agent and with the command where there was none.
+- **Not yet:** Windows; a desktop's graphical polkit agent, x86_64 and Wayland weren't run.
+- Details: `docs/fork/auto-update.md`, section 17.
+
 ## Leaf trusts the Mac's key and a backup key (2026-12-07)
 
 - **Request:** the user's, who made both keys, so that a release can be signed on the Mac and the GitHub key can be

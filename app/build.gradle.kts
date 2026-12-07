@@ -357,6 +357,39 @@ if (currentOs() == OS.LINUX) {
     }
 }
 
+// Fork-only (docs/fork/auto-update.md, D9): -PleafTestUpdates=<address> -PleafTestReleaseKey=<a key's .pub file> makes a
+// test build, which reads latest.json and the releases' files from that address and trusts that key alone. A build on
+// GitHub Actions, where releases are built, refuses it.
+val writeTestUpdates = tasks.register("writeTestUpdates") {
+    val address = providers.gradleProperty("leafTestUpdates").orElse("")
+    val key = providers.gradleProperty("leafTestReleaseKey").map { file(it).readText().trim() }.orElse("")
+    val onGitHubActions = providers.environmentVariable("GITHUB_ACTIONS").orElse("")
+    val output = layout.buildDirectory.dir("generated/testUpdates")
+    inputs.property("address", address)
+    inputs.property("key", key)
+    outputs.dir(output)
+
+    doLast {
+        val folder = output.get().asFile
+        folder.deleteRecursively()
+
+        if (address.get().isEmpty() && key.get().isEmpty()) return@doLast
+
+        check(onGitHubActions.get() != "true") { "A test build (-PleafTestUpdates) isn't made on GitHub Actions" }
+        check(address.get().isNotEmpty() && key.get().isNotEmpty()) {
+            "A test build needs both -PleafTestUpdates=<address> and -PleafTestReleaseKey=<a key's .pub file>"
+        }
+        val resource = folder.resolve("dev/app/leaf/updates/test-updates.properties")
+        resource.parentFile.mkdirs()
+        resource.writeText("address=${address.get()}\nkey=test ${key.get()}\n")
+        println("A test build: it updates from ${address.get()}, and trusts only the key in ${resource.path}")
+    }
+}
+
+tasks.processResources {
+    from(writeTestUpdates)
+}
+
 tasks.register("fatJarLinux", type = Jar::class) {
     val archSuffix = if (isLinuxAarch64) {
         "arm_aarch64"

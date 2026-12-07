@@ -166,6 +166,9 @@ class ReleaseUpdates(
         updatesFolder = { File(appFilesManager.getAppFolder(), UPDATES_FOLDER_NAME) },
         kind = releaseFileKindOf(runningLeaf()),
         currentVersionCode = AppConstants.APP_VERSION_CODE,
+        // A test build's key and server (D9)
+        trusted = TestUpdates.current?.let { listOf(it.key) } ?: TRUSTED_RELEASE_KEYS,
+        fileUrl = TestUpdates.current?.let { it::fileUrl } ?: ::releaseFileUrl,
         proxyFor = proxySettings::forRequestWithoutRepository,
         proxiedClients = proxiedClients,
     )

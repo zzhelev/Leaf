@@ -3,6 +3,7 @@
 
 package dev.app.leaf.ui.dialogs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,24 +12,38 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.app.leaf.AppConstants
 import dev.app.leaf.app.generated.resources.*
 import dev.app.leaf.extensions.handMouseClickable
+import dev.app.leaf.extensions.setClipboardText
+import dev.app.leaf.theme.inCodeFont
 import dev.app.leaf.theme.onBackgroundSecondary
+import dev.app.leaf.theme.secondarySurface
 import dev.app.leaf.ui.dialogs.base.IconBasedDialog
 import dev.app.leaf.updates.Update
 import dev.app.leaf.updates.UpdateProgress
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
@@ -36,6 +51,9 @@ import kotlin.math.roundToLong
 
 /** Wide enough for the notes to keep their last word on their line: 360 dp left "tabs." alone on one. */
 private val CONTENT_WIDTH = 380.dp
+
+/** How long "Copied" shows after Copy command. */
+private const val COPIED_SHOWN_MS = 2_000L
 
 /** What the update dialog's buttons and links do. */
 class UpdateDialogActions(
@@ -232,7 +250,17 @@ private fun updatingParts(
             content = { DownloadProgress(downloaded = null, size = null) },
         )
 
-        is UpdateProgress.Ready -> if (progress.atQuit) {
+        // The .deb installs while Leaf runs, after the user's password, so it has no "When Leaf quits"
+        is UpdateProgress.Ready -> if (progress.installsNow) {
+            DialogParts(
+                title = title,
+                subtitle = stringResource(Res.string.update_dialog_ready, version),
+                primary = stringResource(Res.string.update_dialog_install_and_restart),
+                onPrimary = actions.restartNow,
+                cancel = later,
+                content = { Note(stringResource(Res.string.update_dialog_installs_with_password, version)) },
+            )
+        } else if (progress.atQuit) {
             DialogParts(
                 title = title,
                 subtitle = stringResource(Res.string.update_dialog_ready, version),
@@ -252,6 +280,29 @@ private fun updatingParts(
                 content = { Note(stringResource(Res.string.update_dialog_ready_note, version)) },
             )
         }
+
+        // apt can't be stopped once it runs, so nothing here cancels
+        is UpdateProgress.Installing -> DialogParts(
+            title = title,
+            subtitle = stringResource(Res.string.update_dialog_installing, version),
+            primary = stringResource(Res.string.update_dialog_run_in_background),
+            onPrimary = actions.dismiss,
+            content = {
+                DownloadProgress(downloaded = null, size = null)
+                Note(stringResource(Res.string.update_dialog_installing_note))
+            },
+        )
+
+        is UpdateProgress.Installed -> DialogParts(
+            title = title,
+            subtitle = stringResource(Res.string.update_dialog_installed, version),
+            primary = stringResource(Res.string.update_dialog_restart_now),
+            onPrimary = actions.restartNow,
+            cancel = later,
+            content = { Note(stringResource(Res.string.update_dialog_installed_note, version)) },
+        )
+
+        is UpdateProgress.ByCommand -> byCommandParts(progress.command, title, version, close)
 
         is UpdateProgress.ByHand -> DialogParts(
             title = title,
@@ -277,7 +328,11 @@ private fun updatingParts(
         is UpdateProgress.Failed -> DialogParts(
             title = title,
             subtitle = stringResource(
-                if (progress.whileDownloading) Res.string.update_dialog_download_failed else Res.string.update_dialog_check_failed,
+                when {
+                    progress.whileInstalling -> Res.string.update_dialog_couldnt_install
+                    progress.whileDownloading -> Res.string.update_dialog_download_failed
+                    else -> Res.string.update_dialog_check_failed
+                },
                 version,
             ),
             primary = tryAgain,
@@ -287,6 +342,51 @@ private fun updatingParts(
                 DialogWarning(progress.reason)
                 progress.details?.let { ErrorDetails(it) }
             },
+        )
+    }
+}
+
+/** Where Leaf can't ask for the user's password: the command that installs the update, and Copy command. */
+@Composable
+private fun byCommandParts(command: String, title: String, version: String, close: String): DialogParts {
+    var copied by remember(command) { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+
+    return DialogParts(
+        title = title,
+        subtitle = stringResource(Res.string.update_dialog_ready, version),
+        primary = stringResource(if (copied) Res.string.update_dialog_command_copied else Res.string.update_dialog_copy_command),
+        onPrimary = {
+            scope.launch {
+                clipboard.setClipboardText(command)
+                copied = true
+                delay(COPIED_SHOWN_MS)
+                copied = false
+            }
+        },
+        cancel = close,
+        content = {
+            Note(stringResource(Res.string.update_dialog_by_command_note))
+            CommandBox(command)
+        },
+    )
+}
+
+/** A command to run in a terminal, in the code font, which can be selected. */
+@Composable
+private fun CommandBox(command: String) {
+    SelectionContainer {
+        Text(
+            text = command,
+            color = MaterialTheme.colors.onBackground,
+            style = MaterialTheme.typography.body2.inCodeFont().copy(fontSize = 12.sp, lineHeight = 17.sp),
+            textAlign = TextAlign.Start,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colors.secondarySurface)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
         )
     }
 }

@@ -64,7 +64,8 @@ class UpdatesRepository(
     @Inject
     constructor(httpClient: HttpClient, proxySettings: ProxySettings, proxiedClients: ProxiedHttpClients) : this(
         httpClient = httpClient,
-        versionCheckUrl = AppConstants.VERSION_CHECK_URL,
+        // A test build's server (D9)
+        versionCheckUrl = TestUpdates.current?.latestJsonUrl ?: AppConstants.VERSION_CHECK_URL,
         currentVersionCode = AppConstants.APP_VERSION_CODE,
         checkInterval = UPDATE_CHECK_INTERVAL,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),

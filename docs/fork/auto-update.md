@@ -5,7 +5,7 @@
 | Question | Can Leaf update itself in a click, without making GitHub the only thing that decides what gets installed? What does the user see on each system? |
 | Verified against | `main` at `ec73cdbb`; Leaf 1.10.0 installed in `/Applications`; the files of release `leaf-1.10.0` |
 | Date | 2026-11-22, and 2026-11-26 for where the key lives |
-| Status | Decided with the user on 2026-11-22: the recommended answer to each of D1 to D10, and D11. On 2026-11-26 the user moved the signing key to GitHub (D12), and kept signing on a computer as the other way (D13, section 9). Step 0 done (section 10), step 1 built, but for the keys and the environment, which the user sets up (section 11), step 2 built on 2026-11-27 (section 12): Leaf checks and downloads, step 3's macOS part the same day (section 13), and step 4, the UI, the same day too, option A of the mockups (section 14); Windows and Linux update by hand until their installers are built |
+| Status | Decided with the user on 2026-11-22: the recommended answer to each of D1 to D10, and D11. On 2026-11-26 the user moved the signing key to GitHub (D12), and kept signing on a computer as the other way (D13, section 9). Step 0 done (section 10), step 1 built, but for the keys and the environment, which the user sets up (section 11), step 2 built on 2026-11-27 (section 12): Leaf checks and downloads, step 3's macOS part the same day (section 13), and step 4, the UI, the same day too, option A of the mockups (section 14); Linux's jar and `.deb` on 2026-12-07 (section 17); Windows updates by hand until its installers are built |
 
 Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/main/kotlin/dev/app/leaf/domain/`.
 
@@ -29,6 +29,7 @@ Path prefixes: `A/` = `app/src/main/kotlin/dev/app/leaf/`, `D/` = `domain/src/ma
   the release's files (about 1 GB) and asks for its key's passphrase.
 - **Step 0** (section 10): macOS 27 lets an app signed as Leaf is replace itself, in `/Applications` too, without a
   prompt, and the files that it downloads get no quarantine flag.
+- **Linux** updates itself since 2026-12-07 (section 17).
 - **Open:** Windows, which hasn't been run on a real machine yet.
 
 ## 1. What Leaf has today
@@ -255,7 +256,7 @@ Leaf tells the two apart by Inno Setup's uninstaller, `unins000.exe`, which only
 | Installed | By apt, as root, as the package belongs to the system (`/opt/leaf`) and Leaf runs as the user. Install runs `pkexec apt-get install -y <file>` while Leaf is open, then restarts Leaf |
 | Prompts | The desktop's password prompt ("Authentication is required…") |
 | The user sees | The password prompt, a few seconds of installing, then Leaf restarts on 1.11.0 |
-| When it can't | No `pkexec` (WSL, a minimal system): the dialog shows `sudo apt install <path of the downloaded file>` with Copy |
+| When it can't | No `pkexec`, or no polkit agent to ask for the password (WSL, a minimal system, a bare window manager): the dialog shows `sudo apt install <path of the downloaded file>` with Copy command |
 
 There is no "When Leaf quits" here: a password prompt after the window has closed would make no sense. An apt repository,
 so that `apt upgrade` updates Leaf with the system, is the usual way on Debian and Ubuntu, and would be work of its own
@@ -340,7 +341,7 @@ update themselves.
    end with a test build, D9), then the jar and the `.deb` in the Linux container used for the window frame, then
    Windows: the portable ZIP and the installer on GitHub's Windows runner (install the previous release silently, update
    it, check the version), and on a real Windows machine for the UAC prompt and SmartScreen. macOS built on 2026-11-27,
-   but for the end to end run (section 13).
+   but for the end to end run (section 13); the Linux jar and `.deb` on 2026-12-07, with D9's test build (section 17).
 4. **The UI:** mockups of the dialog, the bottom bar and the strip; the user picks; then build it, with the quit and the
    setting. Built on 2026-11-27, option A (section 14).
 5. **Docs:** `CLAUDE.md` (Releases, and a section of its own), the README's Download/Install, `docs/fork/CHANGELOG.md`.
@@ -623,9 +624,9 @@ mockup. Built on `feature/auto-update`.
   a step that was cancelled or replaced changes nothing; a newer release starts over and deletes the older one's prepared
   copy. A download shows its progress about every half percent, and its end.
 - **Installers** (`A/updates/UpdateInstaller.kt`): `MacInstaller` wraps step 3's `MacUpdates`, and says why Leaf can't
-  install (`macInstallPlace`), which turns a release that checks out into `ByHand`. Windows and Linux have
-  `ByHandInstaller` until step 3 builds theirs: "Leaf can't install an update itself on Windows yet.", and the dialog
-  offers the release page, as before. `ReleaseUpdates` is behind `UpdateReleases`, for the tests.
+  install (`macInstallPlace`), which turns a release that checks out into `ByHand`. Windows has `ByHandInstaller`
+  until step 3 builds its installers: "Leaf can't install an update itself on Windows yet.", and the dialog offers the
+  release page, as before. Linux had it too, until section 17. `ReleaseUpdates` is behind `UpdateReleases`, for the tests.
 - **Restart and quit:** Restart now asks the app to quit (`restartRequests`), as any quit, so the quit dialog asks first
   about a conflict resolver's unsaved work; Cancel there clears the request (`restartCancelled`). The app's exit
   (`App.kt`'s `quitNow`) calls `installAtExit`, which starts the install only when the user asked: a restart
@@ -730,3 +731,106 @@ as the dialog's error.
 - **Tests:** `UpdatesRepositoryTest`: the intervals, a failed check tried again sooner while the one that finds the
   update waits the whole interval, the system's clock moving on as while the computer sleeps, and one that is set back.
   3 mutations (no system clock, no time that Leaf ran, no retry) were each caught by a named test.
+
+## 17. Step 3, Linux (2026-12-07)
+
+Section 3's plan for the jar and the `.deb`, built in `A/updates/LinuxUpdates.kt`, with the two installers in
+`UpdateInstaller.kt` (`LinuxJarInstaller`, `LinuxDebInstaller`). `installerFor` picks the `.deb`'s when
+`jpackage.app-version` is set, which on Linux only the `.deb`'s launcher does, and the jar's otherwise. What both
+systems' installers share (the record, the outcome, the log, running a command, deleting without following links) moved
+from `MacUpdates.kt` to `InstallFiles.kt`, unchanged; `MacInstallWaits` is `InstallWaits`.
+
+- **The jar** (D6, its path kept):
+  - **Where** (`linuxJarOf`, `linuxJarPlace`): the jar that Leaf's classes come from, when its manifest says
+    `Leaf-Packaged`, followed to its file when it's a link, so that the link goes on pointing at Leaf. A folder that
+    can't be written is installed by hand ("Leaf can't write to /opt/apps."), with the release page.
+  - **Preparing** (`prepareJar`): the download is copied next to the jar as `.Leaf-<version>.jar`, with the jar's POSIX
+    permissions, and checked: a jar whose manifest has `Leaf-Packaged: true`, Leaf's `Main-Class` and the release's
+    `Implementation-Version`. The download is deleted once the copy checks out; otherwise no copy is kept.
+  - **Installing** (`startJarInstall`, `install-jar.sh` in the updates folder): as macOS's script, step for step. It waits
+    for Leaf to quit (2 minutes at most; a process that ended but that nothing has reaped yet, a zombie, counts as quit,
+    by `ps -o stat=`, as `kill -0` still finds it), renames the jar to `.Leaf-<from>-old.jar` and the copy into its place (a rename
+    that fails puts the old one back and starts it), then, at a restart, starts the jar with Leaf's java and options
+    (`javaCommandOfThisLeaf`: `java.home`'s `bin/java` and the JVM's input arguments, which include what JBR's launcher
+    adds, such as `-Dawt.toolkit.name=XToolkit`, then `-jar <jar>`, without Leaf's own arguments, as a path given there
+    would open a second tab), out of the script's way, and notes its process.
+    The new Leaf deletes the old jar when it starts; when it hasn't after 30 seconds and its process has ended, the new
+    jar goes to `.Leaf-<to>-failed.jar`, the old one comes back, and it's started. When Leaf quits, the script swaps and
+    starts nothing.
+  - **The next start** (`finishAtStart`): as macOS's, with the jar's path in place of the bundle's.
+- **The `.deb`** (D5):
+  - **Where:** jpackage's launcher (`jpackage.app-path`, `/opt/leaf/bin/Leaf`). Without one, or without `apt-get`, it's
+    installed by hand.
+  - **Preparing** (`prepareDeb`): `dpkg-deb --field <deb> Package Version Architecture` must say `leaf`, the release's
+    version (jpackage writes it as it is, `1.12.0`; a release number, `1.12.0-1`, counts too), and `amd64` or `arm64` as
+    the kind. The `.deb`
+    stays in the updates folder, where apt installs it from, and `install.json` keeps it (`recordDeb`), so that the
+    next start of that version, however it was installed, says Leaf was updated and deletes it. A newer release that
+    starts over deletes both.
+  - **Installing** (`installDeb`, `UpdateInstaller.installNow`): Install and restart runs
+    `pkexec <apt-get> install -y -o DPkg::Lock::Timeout=120 <deb>` while Leaf runs; the desktop's polkit agent asks for
+    the password. apt waits up to 2 minutes for another apt (an unattended upgrade) to let go of dpkg's lock. Then
+    `dpkg-query` must say the package is the release's version. pkexec's 126 (the prompt closed) goes back to ready, and
+    nothing changed. Its 127 with "No authentication agent", or, from Ubuntu 24.04's polkit 124 when Leaf has no
+    terminal, "Error creating textual authentication agent", means that nothing can ask for the password, and goes to
+    the terminal's command. Any other 127 ("Not authorized", as when an agent ends while it asks) is a failure with
+    pkexec's message; anything else is a failure with apt's last `E:` line. Show details has everything printed, and Try
+    again installs again without downloading.
+  - **The restart** (`startRestart`, `restart-after-apt.sh`): once installed, Leaf asks to quit as Restart now does; at
+    the quit, a script waits for Leaf to end and starts the launcher, which is now the new version's. There's nothing to
+    put back: apt replaced the files. A quit that the user cancelled (unsaved work in the conflict resolver) leaves
+    "Leaf 1.12.0 is installed." with Restart now; a plain quit starts nothing, and the next start is the new version.
+  - **Without pkexec** (WSL, minimal systems), or without a polkit agent: the dialog shows
+    `sudo apt install ~/.config/leaf/updates/Leaf-1.12.0-linux-amd64.deb` (`aptInstallCommand`: `~/` for the home
+    folder, quotes only when the shell needs them), with Copy command. apt asks nothing more for it, as nothing but
+    Leaf changes. The restart script waits for a zombie as the jar's does.
+- **The updater** (`AppUpdater`): `UpdateInstaller.wayOf` says how a prepared update installs (`InstallWay`: `AtRestart`
+  for macOS and the jar, `Now` for the `.deb` with pkexec, `ByCommand`), and `installNow` installs it while Leaf runs.
+  `UpdateProgress` has `Ready(installsNow)`, `Installing`, `Installed`, `ByCommand`, and `Failed(whileInstalling)`. An
+  update that installs now has no When Leaf quits, starts nothing at exit until it's installed, and asks for the
+  restart only once it is; the request comes before `Installed` shows, so that a cancelled quit is seen as one. While it
+  installs, or once it's installed, a newer release waits, and a failed install isn't checked or downloaded again when
+  the dialog opens.
+- **The dialog** (`CheckForUpdatesDialog`): the `.deb`'s ready state says "Leaf asks for your password to install it,
+  then opens again on 1.12.0, with the same tabs.", with Later and Install and restart; then "Installing Leaf 1.12.0…"
+  with a moving bar, "Enter your password when your system asks for it." and Run in background; "Leaf 1.12.0 is
+  installed." with Restart now; and where Leaf can't ask for the password, "Leaf can't ask for your password on this
+  system. Install it from a terminal, then restart Leaf:", the command in the code font, selectable, and Copy command
+  ("Copied" for 2 s). A failed install says "Leaf couldn't install 1.12.0.". The bottom bar says "Installing 1.12.0…"
+  meanwhile, and Restart to update once it's installed.
+- **The test build (D9)** (`TestUpdates`, the `writeTestUpdates` task in `app/build.gradle.kts`):
+  `-PleafTestUpdates=<address> -PleafTestReleaseKey=<a key's .pub file>` writes `test-updates.properties` next to
+  `TestUpdates`, and such a Leaf reads `<address>/latest.json` and `<address>/releases/download/leaf-<version>/<file>`,
+  and trusts that key alone, as `test`. A build on GitHub Actions (`GITHUB_ACTIONS=true`) fails with it, a build without
+  the properties drops the file, and Leaf logs it at start ("A test build: it updates from …").
+- **Tests:** `LinuxUpdatesTest` (23: the jar's place, a link, a folder that can't be written; the copy and its checks;
+  the script with a stand-in java that notes its options and plays the new Leaf: updated, When Leaf quits, a new Leaf
+  that doesn't start, one that starts slowly, a jar that can't be moved, a Leaf that doesn't quit, a Leaf whose ended
+  process nothing reaps, another Leaf; the
+  `.deb`'s checks with a stand-in dpkg-deb; pkexec and apt-get stand-ins: installed, another version installed, the
+  prompt closed, both of pkexec's ways of saying there's no agent, no pkexec, not authorized, a held lock, a silent
+  failure; the command; the restart; the record), `AppUpdaterTest` (9 more: install now and the restart, a declined restart, no When Leaf quits, the prompt
+  closed, the terminal's command at once and after pkexec, Try again without a download, a newer release while
+  installing, the installers' reasons and ways), `UpdateDialogTest` (4 more, and PNGs of the new states),
+  `UpdateUiTest` (the bar's Installing), `TestUpdatesTest` (3). 28 mutations of the checks, the scripts, the updater, the
+  installers, the dialog and the test build: 27 were each caught by a named test; the 28th took out a guard in
+  `installAtExit` against starting a `.deb` that isn't installed yet, which nothing can reach (such an update is never
+  asked to restart or to wait for the quit before it's installed), and that code went.
+- **End to end** (2026-12-07, Docker on the user's Mac: Ubuntu 24.04 arm64, Xvfb, xfwm4, a system D-Bus and polkitd,
+  driven with xdotool, screenshots with ImageMagick). Two test builds (D9) of the real jar and `.deb`, 1.11.4 and 1.11.5,
+  trusting a key made for the run and reading a local `latest.json` that names 1.11.5; the release folder signed with
+  `sign-manifest.sh`. Gradle compiled on the Mac against Linux arm64's dependencies into a shared build cache, and the
+  container took the classes from it, as Docker's VM, shared with other projects' containers, had too little memory to
+  compile Leaf (`dpkg-deb` needed `DPKG_DEB_THREADS_MAX=1` too).
+  - **The jar**, run as `java -Xmx768m -jar ~/apps/Leaf-1.11.4-linux-arm_aarch64.jar`: the bottom bar's update, Update,
+    Restart now. The jar kept its path with 1.11.5 in it, the hidden copy went, the new Leaf ran with the same options,
+    and said "Leaf was updated to 1.11.5." in the same tab. The first run found that Leaf's ended process, which nothing
+    in the container reaped, kept the script waiting: the zombie rule above.
+  - **The `.deb`**, installed with `apt-get install` and started as `/opt/leaf/bin/Leaf`: without a polkit agent, Install
+    and restart showed the command (the first run found the second no-agent message above), which, run in a terminal,
+    installed 1.11.5, and the next start said so and deleted the `.deb`. With polkit's text agent (`pkttyagent`)
+    registered for Leaf's process, on a pseudo-terminal that typed the password: "Installing Leaf 1.11.5…", polkit's
+    request, apt, and Leaf back from its launcher on 1.11.5 with the strip. An agent stopped while it asked gave "Not
+    authorized", and Try again installed without downloading again.
+  - **Not tried:** a desktop's graphical polkit agent, and closing it (126, tested with stand-ins); x86_64; a Wayland
+    session; Debian 12.

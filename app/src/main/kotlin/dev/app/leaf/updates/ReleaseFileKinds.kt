@@ -20,6 +20,8 @@ data class RunningLeaf(
     val launcher: String?,
     /** Whether Leaf runs from the Linux jar, whose manifest marks it as packaged. */
     val isPackagedJar: Boolean,
+    /** The jar or folder that Leaf's classes come from. */
+    val codeSource: File? = null,
 )
 
 /** Inno Setup's uninstaller, which only an installed Windows copy has next to `Leaf.exe`. */
@@ -69,5 +71,6 @@ fun runningLeaf(): RunningLeaf {
         jpackageVersion = System.getProperty("jpackage.app-version"),
         launcher = System.getProperty("jpackage.app-path"),
         isPackagedJar = AppStorage.isPackagedJar(codeSource),
+        codeSource = codeSource,
     )
 }

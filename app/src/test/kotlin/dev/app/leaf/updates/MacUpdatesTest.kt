@@ -306,7 +306,7 @@ class MacUpdatesTest {
         updatesFolder = { updates },
         lsregister = recordingScript("lsregister", registered),
         open = open,
-        waits = MacInstallWaits(forQuit = 2, forStart = 1, forSlowStart = 10),
+        waits = InstallWaits(forQuit = 2, forStart = 1, forSlowStart = 10),
     )
 
     /** A stand-in that notes its arguments, a call a line. */

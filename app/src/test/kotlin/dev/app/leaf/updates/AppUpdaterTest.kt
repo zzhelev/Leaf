@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -44,6 +45,7 @@ class AppUpdaterTest {
     @AfterEach
     fun tearDown() {
         releases.finishDownloads()
+        installer.finishInstalls(InstallNow.Dismissed)
         scope.cancel()
     }
 
@@ -315,6 +317,196 @@ class AppUpdaterTest {
         assertNull(updater.outcome.value)
     }
 
+    // The Linux .deb, which installs while Leaf runs
+
+    @Test
+    fun `an update that installs now asks for the password at Install and restart, then for the restart, which starts Leaf`(): Unit =
+        runBlocking {
+            installer.way = InstallWay.Now
+            installer.holdInstalls = true
+            val updater = ready()
+            assertEquals(UpdateProgress.Ready(RELEASE, installsNow = true), updater.progress.value)
+            assertFalse(updater.installAtExit(), "nothing is installed yet")
+
+            val request = scope.async { withTimeoutOrNull(5.seconds) { updater.restartRequests.first() } }
+            delay(100.milliseconds)
+            updater.restartNow()
+
+            assertEquals(UpdateProgress.Installing(RELEASE), updater.progress.value)
+            installer.finishInstalls(InstallNow.Installed)
+            assertEquals(UpdateProgress.Installed(RELEASE), awaitProgress(updater) { it is UpdateProgress.Installed })
+            assertEquals(Unit, request.await(), "installed, it asks the app to quit")
+            assertEquals(listOf(installer.preparedInstall to "1.11.0"), installer.installed)
+
+            assertTrue(updater.installAtExit())
+            assertEquals(listOf(Started(installer.preparedInstall, "1.10.0", "1.11.0", reopen = true)), installer.started)
+        }
+
+    @Test
+    fun `an installed update whose restart the user declined waits, starts nothing at a plain quit, and restarts when asked`(): Unit =
+        runBlocking {
+            installer.way = InstallWay.Now
+            val updater = ready()
+            updater.restartNow()
+            awaitProgress(updater) { it is UpdateProgress.Installed }
+
+            updater.restartCancelled()
+            assertFalse(updater.installAtExit(), "a plain quit: the new version runs at the next start")
+
+            val request = scope.async { withTimeoutOrNull(5.seconds) { updater.restartRequests.first() } }
+            delay(100.milliseconds)
+            updater.restartNow()
+
+            assertEquals(Unit, request.await())
+            assertEquals(1, installer.installed.size, "installed once")
+            assertTrue(updater.installAtExit())
+        }
+
+    @Test
+    fun `an update that installs now has no When Leaf quits`(): Unit = runBlocking {
+        installer.way = InstallWay.Now
+        val updater = ready()
+
+        updater.installAtQuit()
+
+        assertEquals(UpdateProgress.Ready(RELEASE, installsNow = true), updater.progress.value)
+        assertFalse(updater.installAtExit())
+        assertTrue(installer.started.isEmpty())
+    }
+
+    @Test
+    fun `a closed password prompt goes back to ready, and one that can't show gives the terminal's command`(): Unit =
+        runBlocking {
+            installer.way = InstallWay.Now
+            val updater = ready()
+
+            installer.installNow = InstallNow.Dismissed
+            updater.restartNow()
+            assertEquals(
+                UpdateProgress.Ready(RELEASE, installsNow = true),
+                awaitProgress(updater) { it is UpdateProgress.Ready && installer.installed.size == 1 },
+            )
+
+            installer.installNow = InstallNow.ByCommand("sudo apt install ~/a.deb")
+            updater.restartNow()
+            assertEquals(
+                UpdateProgress.ByCommand(RELEASE, "sudo apt install ~/a.deb"),
+                awaitProgress(updater) { it is UpdateProgress.ByCommand },
+            )
+            assertFalse(updater.installAtExit())
+        }
+
+    @Test
+    fun `where nothing can ask for the password, a prepared update is the terminal's command at once`(): Unit = runBlocking {
+        installer.way = InstallWay.ByCommand("sudo apt install ~/a.deb")
+        val updater = offered()
+
+        updater.download()
+
+        assertEquals(
+            UpdateProgress.ByCommand(RELEASE, "sudo apt install ~/a.deb"),
+            awaitProgress(updater) { it is UpdateProgress.ByCommand },
+        )
+        updater.restartNow()
+        delay(100.milliseconds)
+        assertTrue(installer.installed.isEmpty())
+    }
+
+    @Test
+    fun `a failed install is tried again without downloading, and offering the release again keeps it`(): Unit = runBlocking {
+        installer.way = InstallWay.Now
+        val updater = ready()
+        val downloads = releases.downloads.size
+
+        installer.installNow = InstallNow.Failed("Could not get lock /var/lib/dpkg/lock-frontend", "E: Could not get lock")
+        updater.restartNow()
+        assertEquals(
+            UpdateProgress.Failed(
+                RELEASE, "Could not get lock /var/lib/dpkg/lock-frontend", whileDownloading = false,
+                details = "E: Could not get lock", whileInstalling = true,
+            ),
+            awaitProgress(updater) { it is UpdateProgress.Failed },
+        )
+
+        updater.offer(RELEASE)
+        delay(100.milliseconds)
+        assertInstanceOf(UpdateProgress.Failed::class.java, updater.progress.value, "the dialog opening again keeps it")
+
+        installer.installNow = InstallNow.Installed
+        updater.tryAgain()
+
+        assertEquals(UpdateProgress.Installed(RELEASE), awaitProgress(updater) { it is UpdateProgress.Installed })
+        assertEquals(downloads, releases.downloads.size, "nothing is downloaded again")
+        assertEquals(2, installer.installed.size)
+    }
+
+    @Test
+    fun `while an update installs, or once it's installed, a newer release waits for the restart`(): Unit = runBlocking {
+        installer.way = InstallWay.Now
+        installer.holdInstalls = true
+        val updater = ready()
+        updater.restartNow()
+
+        updater.offer(NEWER_RELEASE)
+        assertEquals(UpdateProgress.Installing(RELEASE), updater.progress.value)
+
+        installer.finishInstalls(InstallNow.Installed)
+        awaitProgress(updater) { it is UpdateProgress.Installed }
+        updater.offer(NEWER_RELEASE)
+
+        assertEquals(UpdateProgress.Installed(RELEASE), updater.progress.value)
+        assertTrue(installer.discarded.isEmpty())
+    }
+
+    @Test
+    fun `the Linux installers say why they can't install, and which way the deb installs`(@org.junit.jupiter.api.io.TempDir dir: File) {
+        val withPkexec = LinuxUpdates({ dir }, LinuxPrograms(pkexec = "/usr/bin/pkexec", aptGet = "/usr/bin/apt-get"))
+        val withoutPkexec = LinuxUpdates({ dir }, LinuxPrograms(pkexec = null, aptGet = "/usr/bin/apt-get"))
+        val withoutApt = LinuxUpdates({ dir }, LinuxPrograms(pkexec = "/usr/bin/pkexec", aptGet = null))
+        val launcher = File("/opt/leaf/bin/Leaf")
+        val deb = PreparedInstall(launcher, File("/home/ana/.config/leaf/updates/Leaf-1.11.0-linux-amd64.deb"))
+
+        fun debInstaller(updates: LinuxUpdates, launcher: File?) =
+            LinuxDebInstaller(updates, launcher = { launcher }, architecture = "amd64", currentVersion = "1.10.0")
+
+        assertNull(debInstaller(withPkexec, launcher).whyByHand())
+        assertEquals("Leaf can't tell where it's installed.", debInstaller(withPkexec, null).whyByHand())
+        assertEquals("Leaf can't find apt-get, which installs its package.", debInstaller(withoutApt, launcher).whyByHand())
+        assertEquals(InstallWay.Now, debInstaller(withPkexec, launcher).wayOf(deb))
+        assertInstanceOf(InstallWay.ByCommand::class.java, debInstaller(withoutPkexec, launcher).wayOf(deb))
+        assertEquals("amd64", debArchitectureOf(ReleaseFileKind.LINUX_AMD64_DEB))
+        assertEquals("arm64", debArchitectureOf(ReleaseFileKind.LINUX_ARM64_DEB))
+
+        val jar = File("/opt/apps/Leaf.jar")
+        assertNull(LinuxJarInstaller(withPkexec, jar = { jar }, canWrite = { true }).whyByHand())
+        assertEquals(
+            "Leaf can't write to /opt/apps.",
+            LinuxJarInstaller(withPkexec, jar = { jar }, canWrite = { false }).whyByHand(),
+        )
+        assertEquals("Leaf can't tell which jar runs it.", LinuxJarInstaller(withPkexec, jar = { null }).whyByHand())
+        assertEquals(InstallWay.AtRestart, LinuxJarInstaller(withPkexec, jar = { jar }).wayOf(PreparedInstall(jar, jar)))
+    }
+
+    @Test
+    fun `the deb installer keeps the package for the next start, and starts Leaf again only after a restart`(
+        @org.junit.jupiter.api.io.TempDir dir: File,
+    ): Unit = runBlocking {
+        val dpkgDeb = File(dir, "dpkg-deb").apply { writeText("#!/bin/sh\ncat \"${'$'}2\"\n"); setExecutable(true) }
+        val updates = LinuxUpdates({ File(dir, "updates") }, LinuxPrograms(pkexec = null, aptGet = "/usr/bin/apt-get", dpkgDeb = dpkgDeb.path))
+        val launcher = File(dir, "Leaf")
+        val installer = LinuxDebInstaller(updates, launcher = { launcher }, architecture = "amd64", currentVersion = "1.10.0")
+        val deb = File(dir, "Leaf-1.11.0-linux-amd64.deb").apply { writeText("Package: leaf\nVersion: 1.11.0-1\nArchitecture: amd64\n") }
+
+        assertEquals(InstallPreparation.Ready(PreparedInstall(launcher, deb)), installer.prepare(deb, "1.11.0"))
+        installer.startInstall(PreparedInstall(launcher, deb), "1.10.0", "1.11.0", reopen = false)
+        assertFalse(File(dir, "updates/${LinuxUpdates.RESTART_SCRIPT}").exists(), "a quit starts nothing")
+
+        installer.finishAtStart("1.11.0")
+
+        assertEquals(InstallOutcome("1.10.0", "1.11.0", isUpdated = true), installer.takeOutcome())
+        assertFalse(deb.exists())
+    }
+
     @Test
     fun `the reasons for installing by hand name the release`() {
         assertEquals(
@@ -419,6 +611,21 @@ class AppUpdaterTest {
         @Volatile
         var whyByHand: String? = null
 
+        @Volatile
+        var way: InstallWay = InstallWay.AtRestart
+
+        /** What an install while Leaf runs comes to, unless [holdInstalls] waits for [finishInstalls]. */
+        @Volatile
+        var installNow: InstallNow = InstallNow.Installed
+
+        @Volatile
+        var holdInstalls = false
+
+        val installed: MutableList<Pair<PreparedInstall, String>> = Collections.synchronizedList(mutableListOf())
+        private val installsFinished = CompletableDeferred<InstallNow>()
+
+        fun finishInstalls(result: InstallNow) = installsFinished.complete(result)
+
         /** Null: ready. */
         @Volatile
         var preparation: InstallPreparation? = null
@@ -430,6 +637,13 @@ class AppUpdaterTest {
         override suspend fun prepare(file: File, version: String): InstallPreparation {
             prepared += file to version
             return preparation ?: InstallPreparation.Ready(preparedInstall)
+        }
+
+        override fun wayOf(prepared: PreparedInstall): InstallWay = way
+
+        override suspend fun installNow(prepared: PreparedInstall, to: String): InstallNow {
+            installed += prepared to to
+            return if (holdInstalls) installsFinished.await() else installNow
         }
 
         override fun startInstall(prepared: PreparedInstall, from: String, to: String, reopen: Boolean) {
