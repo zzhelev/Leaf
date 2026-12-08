@@ -2,6 +2,25 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## Leaf updates itself on Windows (2026-12-07)
+
+- **Request:** section 3 of `docs/fork/auto-update.md`: the Windows installer and the portable ZIP install their
+  updates, as macOS's app does, where until now Leaf on Windows found an update and opened the release page.
+- **Now:** once Leaf has quit, a Windows PowerShell helper (`install-windows.ps1`) installs the update and opens Leaf
+  again. The installer: the helper checks its SHA-256 again while it holds the file, runs it silently after Windows'
+  administrator prompt, checks the version that it installed, and starts Leaf as the user; No to the prompt brings the
+  old Leaf back, which says why, and Try again doesn't download the installer again. The portable ZIP: Leaf unpacks it
+  next to its folder and checks it, and the helper swaps the folders, trying again for 30 seconds while a file is in
+  use, and puts the old folder back when the new Leaf doesn't start. A portable copy whose folder can't be written, or
+  a computer whose policy stops PowerShell from running scripts, updates by hand, before anything is downloaded. The
+  dialog says that Windows asks before the installer runs (1a and 2 of the mockups shown to the user). `leaf.iss` is
+  unchanged.
+- **Checked** on GitHub's Windows runner, in the "Windows updates" workflow: the helper's tests, which Windows
+  PowerShell ran, and a silent upgrade from one installer that `leaf.iss` built to the next.
+- **Not yet:** a real Windows PC: the administrator prompt, SmartScreen and Defender, `jpackage.app-path` as a packaged
+  Leaf sets it, and a portable copy in Downloads or on another drive.
+- Details: `docs/fork/auto-update.md`, section 18.
+
 ## Leaf updates itself on Linux (2026-12-07)
 
 - **Request:** section 3 of `docs/fork/auto-update.md`: the Linux jar and the `.deb` install their updates, as macOS's
@@ -17,7 +36,7 @@ This file covers fork-only changes on `main` (called `fork/main` until 2026-10-0
   local server and trusts a test key; the code that macOS's and Linux's installers share moved to `InstallFiles.kt`.
 - **Checked** end to end in an Ubuntu 24.04 container, with the real jar and `.deb`: both updated, the `.deb` with the
   password typed into polkit's agent and with the command where there was none.
-- **Not yet:** Windows; a desktop's graphical polkit agent, x86_64 and Wayland weren't run.
+- **Not yet:** a desktop's graphical polkit agent, x86_64 and Wayland weren't run.
 - Details: `docs/fork/auto-update.md`, section 17.
 
 ## Leaf trusts the Mac's key and a backup key (2026-12-07)
