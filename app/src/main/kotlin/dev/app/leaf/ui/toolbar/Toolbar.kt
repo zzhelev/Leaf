@@ -75,8 +75,8 @@ private const val DISABLED_ALPHA = 0.45f
 
 /**
  * Which labels the toolbar has room for at [width] (fork-only, docs/fork/window-chrome.md): Branch, Stash and Pop lose
- * theirs first, then Pull and Push. Their icons and tooltips stay. Actions keeps its label. The rule holds at every text
- * size: at 20, the row still has about 90 dp to spare where the labels come back.
+ * theirs first, then Fetch, Pull and Push. Their icons and tooltips stay. Actions keeps its label. The rule holds at
+ * every text size: at 20, everything still fits at every width from 800 to 1,600 dp (`ToolbarTest`).
  *
  * With Settings' "Toolbar labels" off ([showsLabels] false), no button has a label, at any width: Actions keeps its
  * shortcut, as it's the way into everything else.
@@ -112,7 +112,7 @@ class ToolbarActions(
 
 /**
  * The toolbar of a repository's tab (fork-only, docs/fork/window-chrome.md, step 3), on the frame's colours: where
- * you are on the left (the switcher), what you do in the middle (Pull and Push, Branch, Stash and Pop), and
+ * you are on the left (the switcher), what you do in the middle (Fetch, Pull and Push, Branch, Stash and Pop), and
  * Actions, Terminal and Settings on the right. It replaced upstream's toolbar, which `Menu.kt` held.
  */
 @Composable
@@ -272,6 +272,21 @@ private fun RemoteGroup(state: ToolbarState, showsLabels: Boolean, actions: Tool
     }
 
     ToolbarGroup {
+        // One click on any branch, one that no remote has yet included, where Pull has nothing to pull
+        GroupSegment(
+            label = stringResource(Res.string.toolbar_fetch),
+            showsLabel = showsLabels,
+            icon = painterResource(Res.drawable.cloud_download),
+            tooltip = if (enabled) {
+                stringResource(Res.string.toolbar_fetch_tooltip)
+            } else {
+                stringResource(Res.string.toolbar_fetch_tooltip_disabled)
+            },
+            keybinding = KeybindingOption.FETCH.keyBinding,
+            enabled = enabled,
+            onClick = actions.onFetchAll,
+        )
+        GroupDivider()
         GroupSegment(
             label = stringResource(Res.string.menu_pull),
             showsLabel = showsLabels,
@@ -289,7 +304,6 @@ private fun RemoteGroup(state: ToolbarState, showsLabels: Boolean, actions: Tool
                     isPullWithRebaseDefault = state.isPullWithRebaseDefault,
                     // The other way than the default
                     onPullWith = { actions.onPull(if (state.isPullWithRebaseDefault) PullType.MERGE else PullType.REBASE) },
-                    onFetchAll = actions.onFetchAll,
                 )
             },
         )

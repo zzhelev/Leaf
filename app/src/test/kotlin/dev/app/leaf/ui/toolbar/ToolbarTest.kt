@@ -29,6 +29,8 @@ import dev.app.leaf.keybindings.KeybindingOption
 import dev.app.leaf.keybindings.keyBinding
 import dev.app.leaf.theme.AppTheme
 import dev.app.leaf.theme.textGrowth
+import dev.app.leaf.ui.context_menu.ContextMenuElement
+import dev.app.leaf.ui.context_menu.pullContextMenuItems
 import dev.app.leaf.ui.getParts
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.jupiter.api.AfterEach
@@ -49,7 +51,7 @@ class ToolbarTest {
     }
 
     @Test
-    fun `labels go as the window narrows, Branch and Stash first, then Pull and Push`() {
+    fun `labels go as the window narrows, Branch and Stash first, then Fetch, Pull and Push`() {
         assertEquals(ToolbarLabels(true, true), toolbarLabelsFor(1440.dp))
         assertEquals(ToolbarLabels(false, true), toolbarLabelsFor(1100.dp))
         assertEquals(ToolbarLabels(false, false), toolbarLabelsFor(950.dp))
@@ -72,7 +74,7 @@ class ToolbarTest {
         render(width = 1440, showsLabels = false)
 
         val texts = texts()
-        assertTrue(texts.none { it in listOf("Pull", "Push", "Branch", "Stash", "Pop", "Actions") }, texts.toString())
+        assertTrue(texts.none { it in listOf("Fetch", "Pull", "Push", "Branch", "Stash", "Pop", "Actions") }, texts.toString())
         assertTrue(shortcut in texts, texts.toString())
         // The switcher keeps where you are
         assertTrue("repo" in texts.joinToString(" "), texts.toString())
@@ -84,11 +86,11 @@ class ToolbarTest {
     fun `with Toolbar labels off, each button still does what it says`() {
         render(width = 1440, showsLabels = false)
 
-        for (label in listOf("Pull", "Push", "Create a new branch", "Stash", "Pop", "Actions", "Terminal", "Settings")) {
+        for (label in listOf("Fetch", "Pull", "Push", "Create a new branch", "Stash", "Pop", "Actions", "Terminal", "Settings")) {
             click(label)
         }
 
-        assertEquals(listOf("pull DEFAULT", "push", "branch", "stash", "pop", "actions", "terminal", "settings"), calls)
+        assertEquals(listOf("fetch", "pull DEFAULT", "push", "branch", "stash", "pop", "actions", "terminal", "settings"), calls)
     }
 
     @Test
@@ -112,7 +114,7 @@ class ToolbarTest {
     fun `at 1440 every button has its label`() {
         render(width = 1440)
 
-        assertTrue(texts().containsAll(listOf("Pull", "Push", "Branch", "Stash", "Pop", "Actions")), texts().toString())
+        assertTrue(texts().containsAll(listOf("Fetch", "Pull", "Push", "Branch", "Stash", "Pop", "Actions")), texts().toString())
         assertFits(1440)
     }
 
@@ -121,7 +123,7 @@ class ToolbarTest {
         render(width = 1100)
 
         val texts = texts()
-        assertTrue(texts.containsAll(listOf("Pull", "Push", "Actions")), texts.toString())
+        assertTrue(texts.containsAll(listOf("Fetch", "Pull", "Push", "Actions")), texts.toString())
         assertTrue(texts.none { it in listOf("Branch", "Stash", "Pop") }, texts.toString())
         assertFits(1100)
     }
@@ -131,7 +133,7 @@ class ToolbarTest {
         render(width = 800)
 
         val texts = texts()
-        assertTrue(texts.none { it in listOf("Pull", "Push", "Branch", "Stash", "Pop") }, texts.toString())
+        assertTrue(texts.none { it in listOf("Fetch", "Pull", "Push", "Branch", "Stash", "Pop") }, texts.toString())
         assertFits(800)
     }
 
@@ -159,11 +161,38 @@ class ToolbarTest {
     fun `each button does what it says, and Stash does nothing without changes`() {
         render(width = 1440, canStash = false)
 
-        for (label in listOf("Pull", "Push", "Create a new branch", "Stash", "Pop", "Actions", "Terminal", "Settings")) {
+        for (label in listOf("Fetch", "Pull", "Push", "Create a new branch", "Stash", "Pop", "Actions", "Terminal", "Settings")) {
             click(label)
         }
 
-        assertEquals(listOf("pull DEFAULT", "push", "branch", "pop", "actions", "terminal", "settings"), calls)
+        assertEquals(listOf("fetch", "pull DEFAULT", "push", "branch", "pop", "actions", "terminal", "settings"), calls)
+    }
+
+    @Test
+    fun `Fetch is the remote group's first segment, before Pull, at every width`() {
+        for (width in listOf(1440, 1100, 800)) {
+            scene?.close()
+            render(width = width)
+
+            val fetch = boundsOf("Fetch")
+            val pull = boundsOf("Pull")
+
+            assertTrue(fetch.right <= pull.left + 0.5f, "Fetch ends at ${fetch.right}, Pull starts at ${pull.left} at $width")
+            // In the same group: only the group's divider between them
+            assertTrue(pull.left - fetch.right < 4f, "a gap of ${pull.left - fetch.right} at $width")
+            assertEquals(fetch.top, pull.top, 0.5f)
+            assertEquals(fetch.height, pull.height, 0.5f)
+        }
+    }
+
+    @Test
+    fun `Pull's menu keeps only the other way to pull, as Fetch has a button of its own`() {
+        val items = pullContextMenuItems(onPullWith = { calls += "pull other way" }, isPullWithRebaseDefault = false)
+
+        assertEquals(1, items.size)
+        assertTrue(items.single() is ContextMenuElement.ContextTextEntry)
+        items.single().onClick()
+        assertEquals(listOf("pull other way"), calls)
     }
 
     @Test
@@ -182,9 +211,10 @@ class ToolbarTest {
     }
 
     @Test
-    fun `without a remote, Pull and Push do nothing`() {
+    fun `without a remote, Fetch, Pull and Push do nothing`() {
         render(width = 1440, hasRemotes = false)
 
+        click("Fetch")
         click("Pull")
         click("Push")
 

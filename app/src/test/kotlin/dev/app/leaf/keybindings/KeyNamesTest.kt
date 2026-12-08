@@ -23,6 +23,8 @@ class KeyNamesTest {
         KeybindingOption.SETTINGS,
         KeybindingOption.PULL,
         KeybindingOption.PUSH,
+        // Fork-only: the toolbar's Fetch, and the Actions list's "Fetch all remotes"
+        KeybindingOption.FETCH,
         KeybindingOption.STASH,
         KeybindingOption.STASH_POP,
         KeybindingOption.QUICK_ACTIONS,

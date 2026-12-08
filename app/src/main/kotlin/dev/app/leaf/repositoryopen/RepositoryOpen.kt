@@ -181,6 +181,12 @@ fun RepositoryOpenPage(
                         true
                     }
 
+                    // Fork-only: the toolbar's Fetch
+                    it.matchesBinding(KeybindingOption.FETCH) -> {
+                        repositoryOpenViewModel.fetchAll()
+                        true
+                    }
+
                     it.matchesBinding(KeybindingOption.BRANCH_CREATE) -> {
                         onNavigate(Screen.BranchCreate(null))
                         true

@@ -58,6 +58,9 @@ fun QuickActionsDialog(
     val showChangesPane = stringResource(Res.string.quick_actions_show_changes_pane)
     val compare = stringResource(Res.string.quick_actions_compare)
     val recentlyDiscarded = stringResource(Res.string.quick_actions_recently_discarded)
+    // Fork-only: the toolbar's Fetch, offered while the repository has a remote
+    val fetchAll = stringResource(Res.string.quick_actions_fetch_all)
+    val hasRemotes by viewModel.hasRemotes.collectAsState()
 
     // TODO Extract list of actions strings
     val items = remember(
@@ -69,11 +72,14 @@ fun QuickActionsDialog(
         isChangesPaneHeld,
         compare,
         recentlyDiscarded,
+        fetchAll,
+        hasRemotes,
     ) {
         listOfNotNull(
             QuickAction(Res.drawable.code, "Open repository in file manager", QuickActionType.OPEN_DIR_IN_FILE_MANAGER),
             QuickAction(Res.drawable.download, "Clone new repository", QuickActionType.CLONE),
             QuickAction(Res.drawable.refresh, "Refresh repository data", QuickActionType.REFRESH),
+            fetchAllAction(fetchAll).takeIf { hasRemotes },
             QuickAction(Res.drawable.compare_arrows, compare, QuickActionType.COMPARE),
             QuickAction(Res.drawable.history, recentlyDiscarded, QuickActionType.RECENTLY_DISCARDED),
             QuickAction(Res.drawable.sign, "Signoff config", QuickActionType.SIGN_OFF),
@@ -115,6 +121,7 @@ fun QuickActionsDialog(
                 QuickActionType.TOGGLE_CHANGES_PANE -> viewModel.toggleChangesPane()
                 QuickActionType.COMPARE -> onCompare()
                 QuickActionType.RECENTLY_DISCARDED -> onRecentlyDiscarded()
+                QuickActionType.FETCH_ALL -> viewModel.fetchAll()
             }
         },
         searchFilter = searchFilter,
@@ -222,6 +229,14 @@ data class QuickAction(
     val keybinding: Keybinding? = null,
 )
 
+/** The entry that fetches every remote, as the toolbar's Fetch does, with the shortcut that does the same (fork-only). */
+internal fun fetchAllAction(title: String) = QuickAction(
+    Res.drawable.cloud_download,
+    title,
+    QuickActionType.FETCH_ALL,
+    KeybindingOption.FETCH.keyBinding,
+)
+
 /** The entry that folds the branches pane away or shows it again, named for what it does now (fork-only). */
 internal fun branchesPaneAction(isFolded: Boolean, hideTitle: String, showTitle: String) = QuickAction(
     Res.drawable.side_panel,
@@ -249,4 +264,5 @@ enum class QuickActionType {
     TOGGLE_CHANGES_PANE,
     COMPARE, // Fork-only
     RECENTLY_DISCARDED, // Fork-only
+    FETCH_ALL, // Fork-only
 }

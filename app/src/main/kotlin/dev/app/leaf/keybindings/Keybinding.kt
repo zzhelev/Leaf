@@ -59,6 +59,11 @@ enum class KeybindingOption {
     PUSH,
 
     /**
+     * Used to fetch every remote, as the toolbar's Fetch does (fork-only). Shift with Pull's key, as Pop is with Stash's.
+     */
+    FETCH,
+
+    /**
      * Used to show branch creation dialog
      */
     BRANCH_CREATE,
@@ -185,6 +190,9 @@ private fun baseKeybindings() = mapOf(
     KeybindingOption.PUSH to listOf(
         Keybinding(key = Key.P, control = true),
     ),
+    KeybindingOption.FETCH to listOf(
+        Keybinding(key = Key.U, control = true, shift = true),
+    ),
     KeybindingOption.BRANCH_CREATE to listOf(
         Keybinding(key = Key.B, control = true),
     ),
@@ -277,6 +285,7 @@ private fun macKeybindings(): Map<KeybindingOption, List<Keybinding>> {
         KeybindingOption.REFRESH,
         KeybindingOption.PULL,
         KeybindingOption.PUSH,
+        KeybindingOption.FETCH,
         KeybindingOption.BRANCH_CREATE,
         KeybindingOption.STASH,
         KeybindingOption.STASH_POP,
