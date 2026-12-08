@@ -2662,7 +2662,7 @@ adding and updating submodules run the git CLI, and git-lfs downloads LFS files 
 - Fetch runs `git fetch --progress --prune <remote>` for each remote in turn (`GitCliFetchAllRemotesGitAction`), so
   one that fails doesn't stop the others. The failures come back together as `FetchRemotesError`. A remote whose
   dialog the user closed isn't reported, as with JGit ("Cancelled authentication").
-  - Fetch all (the toolbar's Pull menu, `FetchAllBranchUseCase`) refreshes the remote branches, the tags and the log
+  - Fetch all (the toolbar's Fetch, `FetchAllBranchUseCase`) refreshes the remote branches, the tags and the log
     (fork-only, 2026-10-23). Upstream's refreshes only the log, which walks from the refs on disk, so new commits
     showed while their labels and the side panel's Remotes, which come from the remote branches, stayed where the
     branches were before. The file watcher can't make up for it: it ignores changes during a task and for 1.5 s after.
@@ -4168,15 +4168,21 @@ written for Leaf from the problem.
   state and calling `KeepWindowPlacement`, which the dev runs checked.
 
 **The toolbar (`ui/toolbar/Toolbar.kt`):** one 48 dp row on the frame's colours, in place of upstream's `Menu`: the
-repository switcher, a divider, Pull ⌄ | Push ⌄ as one group, Branch, Stash ⌄ | Pop as one group, then Actions, Terminal
-and Settings at the right.
+repository switcher, a divider, Fetch | Pull ⌄ | Push ⌄ as one group, Branch, Stash ⌄ | Pop as one group, then Actions,
+Terminal and Settings at the right.
 - `Toolbar` reads the tab's state, and `ToolbarRow` draws it from a `ToolbarState` and `ToolbarActions`, which its tests
   render. Controls are 32 dp, the icon left of a 13 sp medium label; the row and its controls grow by a line at a bigger
   text size. Groups, Branch and Actions are filled with `frame.control` and outlined with `frame.control.edge`; Terminal
   and Settings are icons in `frame.secondaryText`, filled on hover; a disabled part is at 45%. A group's label and its ⌄
   are separate clicks. The row has a line in `separators` along its bottom.
-- Labels go as the window narrows (`toolbarLabelsFor`): Branch, Stash and Pop show theirs from 1,150 dp, Pull and Push
-  from 1,000 dp. Their icons and tooltips stay. Actions keeps its label.
+- Labels go as the window narrows (`toolbarLabelsFor`): Branch, Stash and Pop show theirs from 1,150 dp, Fetch, Pull and
+  Push from 1,000 dp. Their icons and tooltips stay. Actions keeps its label.
+- **Fetch** (fork-only, 2026-12-08): the remote group's first segment, the `cloud_download` icon, fetches every remote
+  (`FetchAllBranchUseCase`), as "Fetch all" in Pull's menu did, which went. ⌘⇧U (Ctrl+Shift+U elsewhere,
+  `KeybindingOption.FETCH`: Pull's key with Shift, as Pop is Stash's) and the Actions list's "Fetch all remotes" (while
+  the repository has a remote) do the same. Option A of three, chosen with the user: one click on any branch, also one
+  that no remote has yet, where Pull has nothing to pull and fails, as git does. B turned Pull into Fetch on such a
+  branch, C left the toolbar as it was.
 - **Toolbar labels** (fork-only, 2026-11-06, Settings → Appearance after the font rows, `AppConfig.ToolbarLabels`,
   `toolbar_labels`, on by default): off, no button has a label at any width (`toolbarLabelsFor`'s `showsLabels`,
   `ToolbarLabels.showsActionsLabel`), and Actions is its bolt and its shortcut, as it's the way into everything else.
@@ -4199,8 +4205,9 @@ and Settings at the right.
   A key that the UI names needs a name there. `KeyNamesTest` checks every system's keys (`keybindingsOf`) on any
   system, for the options in its list: add an option there when the UI starts naming its key.
 - Tests: `ToolbarTest` (the labels at 1,440, 1,100 and 800 dp, nothing overlapping or past the edge, each button's
-  action, Stash without changes and Pull and Push without a remote, a hovered button's tooltip moving nothing, Actions'
-  label and shortcut at the same width at any width; PNGs in five styles at 1,440 and 900 dp).
+  action, Stash without changes and Fetch, Pull and Push without a remote, Fetch before Pull in one group, Pull's menu,
+  a hovered button's tooltip moving nothing, Actions' label and shortcut at the same width at any width; PNGs in five
+  styles at 1,440 and 900 dp), `FetchKeybindingTest`, `QuickActionsFetchTest`.
 
 **The repository switcher (`ui/toolbar/RepositorySwitcher.kt`):** "orbit-api / main ⌄", in place of upstream's Open
 button and the worktree picker. It shows the repository and the linked worktree

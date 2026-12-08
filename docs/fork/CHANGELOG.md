@@ -2,6 +2,15 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## Fetch on the toolbar (2026-12-08)
+
+- **Request:** "Fetch all" was only in the menu of the toolbar's Pull, two clicks away, and the user fetches often:
+  after pull requests are merged on the server, on a branch that isn't pushed yet, where Pull rightly fails, as the
+  remote has no branch to pull.
+- **Now:** Fetch is the first segment of the Fetch | Pull ⌄ | Push ⌄ group, and fetches every remote. ⌘⇧U (Ctrl+Shift+U
+  elsewhere), Pull's key with Shift, and "Fetch all remotes" in the Actions list do the same. Pull's menu keeps "Pull
+  with rebase" (or merge) alone. Option A of three, chosen with the user from a mockup.
+
 ## Leaf updates itself on Windows (2026-12-07)
 
 - **Request:** section 3 of `docs/fork/auto-update.md`: the Windows installer and the portable ZIP install their
