@@ -2,6 +2,20 @@
 
 This file covers fork-only changes on `main` (called `fork/main` until 2026-10-05). Upstream history is in git.
 
+## A remote whose name starts another remote's name (2026-12-11)
+
+- **Before** (found opening a repository with remotes `origin` and `origin-<name>`): Leaf quit at once with "Key
+  "refs/remotes/origin-<name>/develop" was already used". Upstream's `GetRemotesUseCase` gave a remote the branches
+  that start with `refs/remotes/<remote>`, without the slash, so `origin` also listed every branch of `origin-<name>`.
+  The log put each of those twice on its commit, and its chips (`LogRefChips`, a `SubcomposeLayout` keyed by ref)
+  refused the second. The side panel showed them under both remotes, and deleting `origin` in Leaf deleted the other
+  remote's remote-tracking branches too.
+- **Now** (`remoteInfosOf`, `domain/remote/RemoteBranches.kt`): a branch is a remote's when it starts with
+  `refs/remotes/<remote>/`, and goes to the remote with the longest such name when several match (remotes `team` and
+  `team/fork`), so each branch is listed once.
+- **Tests:** `RemoteBranchesTest` (domain), `RemotesWithSharedPrefixTest` (a `TestTab` with remotes `origin` and
+  `origin-fork`, each remote's branches against `git for-each-ref refs/remotes/<remote>/`).
+
 ## Fetch on the toolbar (2026-12-08)
 
 - **Request:** "Fetch all" was only in the menu of the toolbar's Pull, two clicks away, and the user fetches often:

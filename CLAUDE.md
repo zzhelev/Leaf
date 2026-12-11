@@ -4271,6 +4271,10 @@ section. The state classes are in `viewmodels/sidepanel/SidePaneStates.kt`. `Sid
     (`GetTrackingBranchUseCase`, upstream's 4bc8b17d). Elsewhere it's null, Leaf's default (upstream has none). It's
     part of a branch's equality, so compare branches from different sources with `isSameBranch` or by name.
 - Loaded by `GetBranchesGitAction` (`git.branchList()`) via `RefreshDataUseCase.refreshBranches`.
+- A remote's branches (`RemoteInfo.branchesList`, fork-only `remoteInfosOf`, 2026-12-11) are those under
+  `refs/remotes/<remote>/`, each given to the remote with the longest matching name, so a branch is never listed under
+  two remotes. Upstream matched without the slash: `origin` also took `origin-fork`'s branches, the log had them twice,
+  and its chips crashed Leaf with a key used twice (`RemotesWithSharedPrefixTest`).
 - Double-clicking a local branch checks it out immediately. When another worktree uses it, it switches the tab to that
   worktree instead (fork-only, `RepositoryOpenViewModel.checkoutBranch`), from the side panel and from the log's
   chips: `BranchWorktreeUsers.worktreeToSwitchTo`, which leaves out a worktree whose folder is missing
